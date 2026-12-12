@@ -1313,6 +1313,9 @@ function pushNavState() {
 
 function armBackGuardOnGesture() {
   if (guardArmedWithGesture || allowPageExit) return;
+  if (typeof navigator !== 'undefined' && navigator.userActivation && !navigator.userActivation.hasBeenActive) {
+    return;
+  }
   guardArmedWithGesture = true;
   try {
     const nextDepth = (history.state?.depth || 0) + 1;
@@ -1348,8 +1351,8 @@ function initBackGuard() {
     history.pushState({ hanoiGuard: true, depth: 1 }, '', window.location.href);
   } catch {}
 
-  ['pointerdown', 'touchstart', 'keydown'].forEach(evt => {
-    window.addEventListener(evt, armBackGuardOnGesture, { once: true, passive: true });
+  ['click', 'touchend', 'pointerup', 'keydown'].forEach(evt => {
+    window.addEventListener(evt, armBackGuardOnGesture, { passive: true });
   });
 
   window.addEventListener('popstate', (e) => {
