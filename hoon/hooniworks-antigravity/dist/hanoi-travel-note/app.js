@@ -401,6 +401,44 @@ async function deleteConnectedFile(fileId) {
   }
 }
 
+async function downloadSingleFile(file) {
+  if (!file?.url) {
+    showToast('다운로드할 파일 URL이 없습니다.');
+    return;
+  }
+  try {
+    const res = await fetch(file.url);
+    if (!res.ok) throw new Error('download failed');
+    const blob = await res.blob();
+    const blobUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = blobUrl;
+    a.download = file.fileName || `${file.title || 'download'}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 2000);
+  } catch {
+    window.open(file.url, '_blank', 'noopener,noreferrer');
+  }
+}
+
+async function downloadMultipleFiles(files) {
+  const targets = (files || []).filter(f => Boolean(f.url));
+  if (!targets.length) {
+    showToast('다운로드할 사진·파일이 없습니다.');
+    return;
+  }
+  showToast(`다운로드를 시작합니다 (${targets.length}건)...`);
+  for (let i = 0; i < targets.length; i++) {
+    await downloadSingleFile(targets[i]);
+    if (i < targets.length - 1) {
+      await new Promise(r => setTimeout(r, 300));
+    }
+  }
+  showToast(`총 ${targets.length}건 다운로드를 완료했습니다.`);
+}
+
 function stepAttachments(stepId) {
   const tag = `step:${stepId}`;
   return connectedFiles.filter(f => Array.isArray(f.tags) && f.tags.includes(tag));
@@ -419,9 +457,12 @@ function renderStepAttachments(s, atts) {
     <div class="step-att-wrap">
       <div class="step-att-bar">
         <span class="step-att-summary">🖼️ 첨부 ${summaryParts.join(' · ')}</span>
-        <button type="button" class="btn sm" data-act="toggle-step-files" data-id="${esc(s.id)}">
-          ${isExpanded ? '접기 ▲' : `펼쳐서 크게 보기 (${atts.length}) ▼`}
-        </button>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button type="button" class="btn sm" data-act="download-step-all" data-id="${esc(s.id)}">⬇️ 전체 저장</button>
+          <button type="button" class="btn sm" data-act="toggle-step-files" data-id="${esc(s.id)}">
+            ${isExpanded ? '접기 ▲' : `펼쳐서 크게 보기 (${atts.length}) ▼`}
+          </button>
+        </div>
       </div>
       ${isExpanded ? `
         <div class="step-att-expanded">
@@ -507,6 +548,7 @@ function openAttachmentDetailModal(fileId, stepId = '') {
         <div class="modal-actions" style="justify-content:space-between;flex-wrap:wrap">
           <button type="button" class="btn sm" data-act="del-step-file" data-file-id="${esc(f.fileId)}" style="color:#c53030">🗑️ 파일 삭제</button>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
+            ${f.url ? `<button type="button" class="btn sm" data-act="download-file" data-file-id="${esc(f.fileId)}">⬇️ 다운로드</button>` : ''}
             ${f.url ? `<a class="btn primary sm" href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">원본 열기 ↗</a>` : ''}
           </div>
         </div>
@@ -706,6 +748,7 @@ function renderFiles() {
           <div class="file-meta">여권·항공권 및 일정에 첨부한 사진·문서를 한눈에 확인합니다.</div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn sm" data-act="download-all-photos">⬇️ 사진 전체 다운로드</button>
           <label class="btn primary sm" style="cursor:pointer">
             + 파일 직접 업로드
             <input id="direct-file-upload" type="file" hidden>
@@ -746,7 +789,10 @@ function renderFiles() {
                   ${f.tags?.length ? `<div class="file-tags">${f.tags.map(t => `<span class="file-tag">#${esc(t)}</span>`).join('')}</div>` : ''}
                   <div class="file-footer">
                     <button type="button" class="btn sm" data-act="open-att-detail" data-file-id="${esc(f.fileId)}">상세 보기</button>
-                    <button type="button" class="btn sm" data-act="del-step-file" data-file-id="${esc(f.fileId)}" style="color:#c53030">삭제</button>
+                    <div style="display:flex;gap:6px">
+                      ${f.url ? `<button type="button" class="btn sm" data-act="download-file" data-file-id="${esc(f.fileId)}">⬇️</button>` : ''}
+                      <button type="button" class="btn sm" data-act="del-step-file" data-file-id="${esc(f.fileId)}" style="color:#c53030">삭제</button>
+                    </div>
                   </div>
                 </div>
               </article>
@@ -1102,6 +1148,14 @@ document.addEventListener('click', (e) => {
     render();
   } else if (act === 'open-att-detail') {
     openAttachmentDetailModal(actBtn.dataset.fileId, id || '');
+  } else if (act === 'download-file') {
+    const target = connectedFiles.find(f => f.fileId === actBtn.dataset.fileId);
+    if (target) downloadSingleFile(target);
+  } else if (act === 'download-step-all') {
+    downloadMultipleFiles(stepAttachments(id));
+  } else if (act === 'download-all-photos') {
+    const photos = connectedFiles.filter(f => f.fileType === '사진' && f.url);
+    downloadMultipleFiles(photos);
   } else if (act === 'del-step-file') {
     const fileId = actBtn.dataset.fileId;
     if (fileId && confirm('이 첨부 파일을 삭제하시겠습니까?')) {
