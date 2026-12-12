@@ -58,14 +58,14 @@ const STAYS = [
     nightLabel: '추가 숙소',
     name: '하노이 오크우드 호텔',
     address: 'Oakwood Residence Hanoi, Tay Ho, Hanoi',
-    image: '',
+    image: './assets/oakwood.jpg',
     note: '오크우드 레지던스 하노이 (떠이호)',
   },
   {
     nightLabel: '추가 숙소',
     name: '하노이 L7 호텔',
     address: 'L7 West Lake Hanoi by LOTTE, Tay Ho, Hanoi',
-    image: '',
+    image: './assets/l7.jpg',
     note: 'L7 웨스트 레이크 하노이 바이 롯데',
   },
 ];
