@@ -15,6 +15,8 @@ export const clearAllData = mutation({
       "assets",
       "templates",
       "publications",
+      "webpages",
+      "files",
       "settings",
     ];
     const deletedCounts = {};

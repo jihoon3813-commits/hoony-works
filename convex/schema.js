@@ -139,4 +139,42 @@ export default defineSchema({
     remotePostId: v.optional(v.string()),
     at: v.string(),
   }).index("by_workspaceId", ["workspaceId"]),
+
+  webpages: defineTable({
+    pageId: v.string(),
+    workspaceId: v.optional(v.string()),
+    title: v.string(),
+    url: v.string(),
+    category: v.string(),
+    status: v.string(),
+    host: v.optional(v.string()),
+    memo: v.optional(v.string()),
+    tags: v.optional(v.array(v.string())),
+    pinned: v.optional(v.boolean()),
+    createdAt: v.string(),
+    updatedAt: v.string(),
+  })
+    .index("by_pageId", ["pageId"])
+    .index("by_status", ["status"]),
+
+  files: defineTable({
+    fileId: v.string(),
+    webpageId: v.optional(v.string()),
+    workspaceId: v.optional(v.string()),
+    title: v.string(),
+    fileName: v.string(),
+    fileType: v.string(),
+    mimeType: v.optional(v.string()),
+    sizeBytes: v.optional(v.number()),
+    url: v.optional(v.string()),
+    storageId: v.optional(v.id("_storage")),
+    memo: v.optional(v.string()),
+    tags: v.optional(v.array(v.string())),
+    pinned: v.optional(v.boolean()),
+    createdAt: v.string(),
+    updatedAt: v.string(),
+  })
+    .index("by_fileId", ["fileId"])
+    .index("by_webpageId", ["webpageId"])
+    .index("by_fileType", ["fileType"]),
 });

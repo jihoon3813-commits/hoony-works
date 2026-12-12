@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>하노이 · 하롱베이 4박 6일 여행 노트</title>
+  <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="hero-card">
+      <img class="hero-bg" src="./assets/bay.jpg" alt="하롱베이 전경">
+      <div class="hero-overlay"></div>
+      <div class="hero-top-actions">
+        <div class="hero-quick-links">
+          <button type="button" class="pill-link" data-jump="passports-sec">🛂 여권 정보</button>
+          <button type="button" class="pill-link" data-jump="tickets-sec">🎫 티켓 정보</button>
+        </div>
+      </div>
+      <div class="hero-content">
+        <span class="hero-eyebrow">2027.01.07 (목) ~ 01.12 (화) · 4박 6일</span>
+        <h1>하노이 · 하롱베이 여행 노트</h1>
+        <p class="hero-sub">기본 일정 34개 · 여권 3인 · 항공권 · 숙소 4박 · 준비물 20개 · 연결 파일 <strong id="hero-file-count">0</strong>건</p>
+      </div>
+    </header>
+
+    <nav class="main-tabs" aria-label="여행 노트 메뉴">
+      <button class="main-tab active" data-tab="itinerary">일정 <span class="tab-count" id="cnt-steps">34</span></button>
+      <button class="main-tab" data-tab="docs">여권·티켓 <span class="tab-count">3인·2편</span></button>
+      <button class="main-tab" data-tab="stays">숙소 <span class="tab-count">4박</span></button>
+      <button class="main-tab" data-tab="packing">준비물 <span class="tab-count" id="cnt-packing">0/20</span></button>
+      <button class="main-tab" data-tab="files">연결 파일 <span class="tab-count" id="cnt-files">0</span></button>
+    </nav>
+
+    <main id="tab-content"></main>
+
+    <footer class="page-footer">
+      <p>하노이 · 하롱베이 4박 6일 여행 노트</p>
+      <p class="muted">사진 출처: Vietnam News · Thanh Nien · Seoul Economic Daily · The Ha Long Bay</p>
+    </footer>
+  </div>
+
+  <div id="modal-root"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="../modules/convex-sync.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

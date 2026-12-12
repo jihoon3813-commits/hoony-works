@@ -8,6 +8,8 @@
  * @module
  */
 
+import type * as files from "../files.js";
+import type * as webpages from "../webpages.js";
 import type * as workspaces from "../workspaces.js";
 
 import type {
@@ -17,6 +19,8 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  files: typeof files;
+  webpages: typeof webpages;
   workspaces: typeof workspaces;
 }>;
 

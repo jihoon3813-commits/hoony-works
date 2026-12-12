@@ -1,0 +1,13 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1797047671732,
+      "tag": "0000_absurd_ender_wiggin",
+      "breakpoints": true
+    }
+  ]
+}

@@ -99,13 +99,22 @@ export function createRequestHandler(db = defaultDb) {
         return;
       }
       const relative = pathname.replace(/^\/+/, '') || 'index.html';
-      const target = path.resolve(DIST_DIR, relative);
+      let target = path.resolve(DIST_DIR, relative);
       if (!target.startsWith(DIST_DIR) || relative.split(/[\\/]/).some(x => x.startsWith('.'))) {
         res.writeHead(403);
         res.end('Forbidden');
         return;
       }
-      const info = await stat(target);
+      let info = await stat(target);
+      if (info.isDirectory()) {
+        if (!pathname.endsWith('/')) {
+          res.writeHead(302, { Location: `${pathname}/${urlObj.search}` });
+          res.end();
+          return;
+        }
+        target = path.join(target, 'index.html');
+        info = await stat(target);
+      }
       if (!info.isFile()) {
         res.writeHead(404);
         res.end('Not found');
