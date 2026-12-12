@@ -981,6 +981,7 @@ function render() {
 document.addEventListener('click', (e) => {
   const jumpBtn = e.target.closest('[data-jump]');
   if (jumpBtn) {
+    pushNavState();
     currentTab = 'docs';
     render();
     const targetId = jumpBtn.dataset.jump;
@@ -1003,6 +1004,7 @@ document.addEventListener('click', (e) => {
 
   const tabBtn = e.target.closest('.main-tab');
   if (tabBtn) {
+    if (tabBtn.dataset.tab !== currentTab) pushNavState();
     currentTab = tabBtn.dataset.tab;
     render();
     if (currentTab === 'files' && !connectedFiles.length && !filesLoading) {
@@ -1013,14 +1015,18 @@ document.addEventListener('click', (e) => {
 
   const iviewBtn = e.target.closest('[data-iview]');
   if (iviewBtn) {
-    itineraryView = iviewBtn.dataset.iview || 'detail';
+    const nextView = iviewBtn.dataset.iview || 'detail';
+    if (nextView !== itineraryView) pushNavState();
+    itineraryView = nextView;
     render();
     return;
   }
 
   const dayBtn = e.target.closest('.day-pill');
   if (dayBtn) {
-    currentDay = Number(dayBtn.dataset.day);
+    const nextDay = Number(dayBtn.dataset.day);
+    if (nextDay !== currentDay) pushNavState();
+    currentDay = nextDay;
     render();
     return;
   }
@@ -1082,9 +1088,14 @@ document.addEventListener('click', (e) => {
       closeStepModal();
     }
   } else if (act === 'jump-day-detail') {
+    pushNavState();
     currentDay = Number(actBtn.dataset.day ?? 0);
     itineraryView = 'detail';
     render();
+  } else if (act === 'confirm-exit-page') {
+    allowPageExit = true;
+    closeStepModal();
+    history.go(-2);
   } else if (act === 'toggle-step-files') {
     expandedStepFiles[id] = !expandedStepFiles[id];
     render();
@@ -1201,8 +1212,88 @@ function checkAdminHashGuard() {
   }
 }
 
+const navStack = [];
+let allowPageExit = false;
+
+function pushNavState() {
+  navStack.push({ tab: currentTab, day: currentDay, view: itineraryView });
+  if (navStack.length > 30) navStack.shift();
+}
+
+function openExitConfirmModal() {
+  const root = document.getElementById('modal-root');
+  if (!root) return;
+  root.innerHTML = `
+    <div class="modal-backdrop" data-act="close-modal">
+      <div class="modal-card" data-exit-modal="1" style="max-width:380px;text-align:center">
+        <div class="modal-head">
+          <h3>여행 노트를 나가시겠습니까?</h3>
+          <button type="button" class="btn sm" data-act="close-modal">닫기</button>
+        </div>
+        <p style="font-size:14px;color:var(--muted);margin-bottom:16px">
+          현재 페이지를 벗어나 이전 화면으로 이동합니다.
+        </p>
+        <div class="modal-actions" style="justify-content:center">
+          <button type="button" class="btn" data-act="close-modal">머무르기</button>
+          <button type="button" class="btn primary" data-act="confirm-exit-page">나가기</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function initBackGuard() {
+  try {
+    history.replaceState({ hanoiRoot: true }, '', window.location.href);
+    history.pushState({ hanoiGuard: true }, '', window.location.href);
+  } catch {}
+
+  window.addEventListener('popstate', () => {
+    if (allowPageExit) return;
+
+    try {
+      history.pushState({ hanoiGuard: true }, '', window.location.href);
+    } catch {}
+
+    const modalRoot = document.getElementById('modal-root');
+    if (modalRoot && modalRoot.children.length > 0) {
+      if (modalRoot.querySelector('[data-exit-modal]')) {
+        closeStepModal();
+        return;
+      }
+      closeStepModal();
+      return;
+    }
+
+    if (editingMemoId !== null) {
+      editingMemoId = null;
+      render();
+      return;
+    }
+
+    const openStepIds = Object.keys(expandedStepFiles).filter(k => expandedStepFiles[k]);
+    if (openStepIds.length > 0) {
+      for (const k of openStepIds) expandedStepFiles[k] = false;
+      render();
+      return;
+    }
+
+    if (navStack.length > 0) {
+      const prev = navStack.pop();
+      currentTab = prev.tab;
+      currentDay = prev.day;
+      itineraryView = prev.view;
+      render();
+      return;
+    }
+
+    openExitConfirmModal();
+  });
+}
+
 window.addEventListener('hashchange', checkAdminHashGuard);
 
 render();
 checkAdminHashGuard();
+initBackGuard();
 fetchConnectedFiles();
