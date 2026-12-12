@@ -1095,7 +1095,8 @@ document.addEventListener('click', (e) => {
   } else if (act === 'confirm-exit-page') {
     allowPageExit = true;
     closeStepModal();
-    history.go(-2);
+    const backSteps = (history.state?.depth || 1) + 1;
+    history.go(-backSteps);
   } else if (act === 'toggle-step-files') {
     expandedStepFiles[id] = !expandedStepFiles[id];
     render();
@@ -1214,10 +1215,21 @@ function checkAdminHashGuard() {
 
 const navStack = [];
 let allowPageExit = false;
+let guardArmedWithGesture = false;
 
 function pushNavState() {
   navStack.push({ tab: currentTab, day: currentDay, view: itineraryView });
   if (navStack.length > 30) navStack.shift();
+  armBackGuardOnGesture();
+}
+
+function armBackGuardOnGesture() {
+  if (guardArmedWithGesture || allowPageExit) return;
+  guardArmedWithGesture = true;
+  try {
+    const nextDepth = (history.state?.depth || 0) + 1;
+    history.pushState({ hanoiGuard: true, depth: nextDepth }, '', window.location.href);
+  } catch {}
 }
 
 function openExitConfirmModal() {
@@ -1244,23 +1256,24 @@ function openExitConfirmModal() {
 
 function initBackGuard() {
   try {
-    history.replaceState({ hanoiRoot: true }, '', window.location.href);
-    history.pushState({ hanoiGuard: true }, '', window.location.href);
+    history.replaceState({ hanoiRoot: true, depth: 0 }, '', window.location.href);
+    history.pushState({ hanoiGuard: true, depth: 1 }, '', window.location.href);
   } catch {}
 
-  window.addEventListener('popstate', () => {
+  ['pointerdown', 'touchstart', 'keydown'].forEach(evt => {
+    window.addEventListener(evt, armBackGuardOnGesture, { once: true, passive: true });
+  });
+
+  window.addEventListener('popstate', (e) => {
     if (allowPageExit) return;
 
     try {
-      history.pushState({ hanoiGuard: true }, '', window.location.href);
+      const nextDepth = (e.state?.depth || 0) + 1;
+      history.pushState({ hanoiGuard: true, depth: nextDepth }, '', window.location.href);
     } catch {}
 
     const modalRoot = document.getElementById('modal-root');
     if (modalRoot && modalRoot.children.length > 0) {
-      if (modalRoot.querySelector('[data-exit-modal]')) {
-        closeStepModal();
-        return;
-      }
       closeStepModal();
       return;
     }
