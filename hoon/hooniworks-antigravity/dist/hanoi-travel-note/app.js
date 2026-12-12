@@ -297,7 +297,7 @@ async function fetchConnectedFiles() {
     console.warn('Failed to fetch connected files:', err);
   } finally {
     filesLoading = false;
-    if (currentTab === 'files' || currentTab === 'docs') render();
+    if (['files', 'docs', 'itinerary'].includes(currentTab)) render();
   }
 }
 
@@ -307,37 +307,57 @@ async function uploadConnectedFile(file, stepMeta = null) {
     showToast('Convex 클라우드 연결이 필요합니다.');
     return;
   }
+
+  const ext = file.name.split('.').pop()?.toLowerCase() || '';
+  const mime = file.type || '';
+  let fileType = '디자인·기타';
+  if (mime.startsWith('image/') || ['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg'].includes(ext)) fileType = '사진';
+  else if (mime.startsWith('video/') || ['mp4', 'mov', 'webm'].includes(ext)) fileType = '영상';
+  else if (mime.includes('pdf') || mime.startsWith('text/') || ['pdf', 'doc', 'docx', 'txt', 'md', 'xlsx'].includes(ext)) fileType = '문서';
+
+  const tags = ['하노이', '여행노트'];
+  let memo = '하노이·하롱베이 여행 노트에서 업로드됨';
+  if (stepMeta?.stepId) {
+    tags.push(`day-${Number(stepMeta.day) + 1}`, `step:${stepMeta.stepId}`);
+    memo = `[DAY ${Number(stepMeta.day) + 1}] ${stepMeta.title || '일정 첨부'}`;
+  }
+
+  const fileId = `file-hanoi-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  const tempUrl = fileType === '사진' ? URL.createObjectURL(file) : '';
+  const optimistic = {
+    fileId,
+    webpageId: WEBPAGE_ID,
+    title: file.name.replace(/\.[^.]+$/, ''),
+    fileName: file.name,
+    fileType,
+    mimeType: mime,
+    sizeBytes: file.size,
+    url: tempUrl,
+    memo,
+    tags,
+    updatedAt: new Date().toISOString(),
+  };
+
+  connectedFiles = [optimistic, ...connectedFiles];
+  updateBadges();
+  render();
+
   try {
     showToast('파일을 업로드하는 중...');
     const uploadUrl = await hwConvex.call('mutation', 'files:generateUploadUrl', {});
     const upRes = await fetch(uploadUrl, {
       method: 'POST',
-      headers: { 'Content-Type': file.type || 'application/octet-stream' },
+      headers: { 'Content-Type': mime || 'application/octet-stream' },
       body: file,
     });
     if (!upRes.ok) throw new Error('업로드 실패');
     const { storageId } = await upRes.json();
 
-    const ext = file.name.split('.').pop()?.toLowerCase() || '';
-    const mime = file.type || '';
-    let fileType = '디자인·기타';
-    if (mime.startsWith('image/') || ['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg'].includes(ext)) fileType = '사진';
-    else if (mime.startsWith('video/') || ['mp4', 'mov', 'webm'].includes(ext)) fileType = '영상';
-    else if (mime.includes('pdf') || mime.startsWith('text/') || ['pdf', 'doc', 'docx', 'txt', 'md', 'xlsx'].includes(ext)) fileType = '문서';
-
-    const tags = ['하노이', '여행노트'];
-    let memo = '하노이·하롱베이 여행 노트에서 업로드됨';
-    if (stepMeta?.stepId) {
-      tags.push(`day-${Number(stepMeta.day) + 1}`, `step:${stepMeta.stepId}`);
-      memo = `[DAY ${Number(stepMeta.day) + 1}] ${stepMeta.title || '일정 첨부'}`;
-    }
-
-    const fileId = `file-hanoi-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     await hwConvex.call('mutation', 'files:upsertFile', {
       fileId,
       webpageId: WEBPAGE_ID,
       workspaceId: '',
-      title: file.name.replace(/\.[^.]+$/, ''),
+      title: optimistic.title,
       fileName: file.name,
       fileType,
       mimeType: mime,
@@ -352,7 +372,14 @@ async function uploadConnectedFile(file, stepMeta = null) {
     showToast('업로드 완료!');
     await fetchConnectedFiles();
   } catch (err) {
+    connectedFiles = connectedFiles.filter(f => f.fileId !== fileId);
+    updateBadges();
+    render();
     showToast(`업로드 오류: ${err.message || '알 수 없는 오류'}`);
+  } finally {
+    if (tempUrl) {
+      try { URL.revokeObjectURL(tempUrl); } catch {}
+    }
   }
 }
 

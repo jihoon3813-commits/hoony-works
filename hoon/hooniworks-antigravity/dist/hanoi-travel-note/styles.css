@@ -410,17 +410,25 @@ button, input, textarea, select {
 
 .step-memo-edit {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin-top: 8px;
 }
 
 .step-memo-edit input {
-  flex: 1;
+  flex: 1 1 200px;
+  min-width: 0;
+  width: 100%;
   border: 1px solid var(--line);
   border-radius: 9px;
-  padding: 7px 10px;
-  font-size: 13px;
+  padding: 8px 10px;
+  font-size: 13.5px;
   background: #fff;
+}
+
+.step-memo-edit .btn {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .btn {
