@@ -406,6 +406,16 @@ button, input, textarea, select {
   border-radius: 10px;
   padding: 8px 10px;
   font-size: 13px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.step-memo-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .step-memo-edit {

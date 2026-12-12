@@ -591,6 +591,19 @@ function renderCompactItinerary() {
   `;
 }
 
+function getStepMemos(stepId) {
+  const raw = userState.memos[stepId];
+  if (!raw) return [];
+  if (typeof raw === 'string') {
+    const t = raw.trim();
+    return t ? [{ id: `m-${stepId}-0`, text: t }] : [];
+  }
+  if (Array.isArray(raw)) {
+    return raw.filter(m => m && m.text);
+  }
+  return [];
+}
+
 function renderItinerary() {
   const viewSwitch = `
     <div class="itinerary-top-bar">
@@ -642,7 +655,8 @@ function renderItinerary() {
     <div class="step-list">
       ${steps.length ? steps.map(s => {
         const st = userState.statuses[s.id] || '예정';
-        const memo = userState.memos[s.id] || '';
+        const memos = getStepMemos(s.id);
+        const isEditingMemo = editingMemoId === s.id;
         const stay = s.stay >= 0 ? STAYS[s.stay] : null;
         const stCls = st === '완료' ? 'is-done' : st === '안 함' ? 'is-skip' : '';
         const btnCls = st === '완료' ? 'done' : st === '안 함' ? 'skip' : '';
@@ -660,18 +674,23 @@ function renderItinerary() {
             </div>
             <h3 class="step-title">${esc(s.title)}</h3>
             ${s.info ? `<p class="step-info">${esc(s.info)}</p>` : ''}
-            ${memo ? `<div class="step-memo-box">📝 ${esc(memo)}</div>` : ''}
+            ${memos.map(m => `
+              <div class="step-memo-box">
+                <span class="step-memo-text">📝 ${esc(m.text)}</span>
+                ${isEditingMemo ? `<button type="button" class="btn sm" data-act="del-memo" data-id="${s.id}" data-memo-id="${esc(m.id)}" style="color:#c53030;flex-shrink:0">삭제</button>` : ''}
+              </div>
+            `).join('')}
             ${atts.length ? renderStepAttachments(s, atts) : ''}
-            ${editingMemoId === s.id ? `
+            ${isEditingMemo ? `
               <div class="step-memo-edit">
-                <input id="memo-input-${s.id}" type="text" value="${esc(memo)}" placeholder="일정 메모를 입력하세요">
-                <button class="btn primary sm" data-act="save-memo" data-id="${s.id}">저장</button>
-                <button class="btn sm" data-act="cancel-memo">취소</button>
+                <input id="memo-input-${s.id}" type="text" value="" placeholder="추가할 메모를 입력하세요">
+                <button type="button" class="btn primary sm" data-act="add-memo" data-id="${s.id}">추가</button>
+                <button type="button" class="btn sm" data-act="cancel-memo">닫기</button>
               </div>
             ` : ''}
             <div class="step-actions">
               ${s.place ? `<a class="link-btn" href="${mapUrl(s.place)}" target="_blank" rel="noopener noreferrer">📍 지도</a>` : ''}
-              <button class="link-btn" data-act="edit-memo" data-id="${s.id}">📝 ${memo ? '메모 수정' : '메모'}</button>
+              <button class="link-btn" data-act="edit-memo" data-id="${s.id}">📝 ${memos.length ? `메모 수정 (${memos.length})` : '메모'}</button>
               <label class="link-btn" style="cursor:pointer">
                 📎 사진·파일
                 <input type="file" data-step-upload="${esc(s.id)}" hidden multiple>
@@ -1104,18 +1123,33 @@ document.addEventListener('click', (e) => {
     saveState(userState);
     render();
   } else if (act === 'edit-memo') {
-    editingMemoId = id;
+    editingMemoId = editingMemoId === id ? null : id;
     render();
-    document.getElementById(`memo-input-${id}`)?.focus();
+    if (editingMemoId) document.getElementById(`memo-input-${id}`)?.focus();
   } else if (act === 'cancel-memo') {
     editingMemoId = null;
     render();
-  } else if (act === 'save-memo') {
+  } else if (act === 'add-memo') {
     const inp = document.getElementById(`memo-input-${id}`);
-    userState.memos[id] = (inp?.value || '').trim();
-    editingMemoId = null;
+    const text = (inp?.value || '').trim();
+    if (!text) {
+      showToast('메모 내용을 입력하세요.');
+      inp?.focus();
+      return;
+    }
+    const list = getStepMemos(id);
+    list.push({ id: `m-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, text });
+    userState.memos[id] = list;
     saveState(userState);
-    showToast('메모를 저장했습니다.');
+    showToast('메모를 추가했습니다.');
+    render();
+    document.getElementById(`memo-input-${id}`)?.focus();
+  } else if (act === 'del-memo') {
+    const memoId = actBtn.dataset.memoId;
+    const list = getStepMemos(id).filter(m => m.id !== memoId);
+    userState.memos[id] = list;
+    saveState(userState);
+    showToast('메모를 삭제했습니다.');
     render();
   } else if (act === 'new-step') {
     openStepModal(null);
