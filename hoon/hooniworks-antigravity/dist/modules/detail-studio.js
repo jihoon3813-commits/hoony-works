@@ -413,8 +413,9 @@ const hwDetailStudio = {
         el.querySelectorAll('[data-idx]').forEach(p => {
           p.addEventListener('click', () => {
             activeIdx = Number(p.dataset.idx);
-            renderInside(el);
-            el.querySelector(`[data-card="${activeIdx}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            el.querySelectorAll('#dpEditLeft [data-idx]').forEach(c => c.classList.toggle('active', Number(c.dataset.idx) === activeIdx));
+            el.querySelectorAll('#dpEditRight [data-card]').forEach(c => c.classList.toggle('active', Number(c.dataset.card) === activeIdx));
+            el.querySelector(`[data-card="${activeIdx}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
           });
         });
         const refreshSinglePreview = (idx) => {
