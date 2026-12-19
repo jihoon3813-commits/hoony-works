@@ -50,23 +50,28 @@ function buildDefaultDetailNodes(sample, lengthCount = 10, productFields = {}, b
   const specs = Array.isArray(productFields.specs) ? productFields.specs : [];
   const faq = Array.isArray(productFields.faq) ? productFields.faq : [];
   const priceText = productFields.salePrice || productFields.price || '';
-  const heroImg = (productFields.images && productFields.images[0]) || '';
+  const imgs = Array.isArray(productFields.images) ? productFields.images.filter(Boolean) : [];
+  const heroImg = imgs[0] || '';
+  const storyImg = imgs[1] || '';
+  const pointImg = imgs[2] || '';
+  const detailImg = imgs[3] || '';
 
+  const cleanTitle = String(name).split('|')[0].trim();
   const baseSequence = [
-    { type: 'hero', label: sample?.kicker || (style === 'modern' ? 'FRESH LAUNCH' : 'EDITORIAL NOTE'), title: name, emphasis: style === 'modern' ? '핵심 가치' : '의 이야기', body: desc, chips: features.slice(0, 2), imageUrl: heroImg },
-    { type: 'problem', label: 'PROBLEM', title: '이런 고민, 해보셨나요?', body: `${name}을(를) 선택하기 전에 가장 자주 확인하는 포인트를 정리했습니다.` },
-    { type: 'story', label: 'BRAND STORY', title: `${brandName || name}이(가) 지키는 기준`, body: desc, imageUrl: heroImg },
-    { type: 'summary', label: 'AT A GLANCE', title: '한눈에 보는 세 가지 이유', rows: features.slice(0, 3).map((f, i) => ({ key: `POINT 0${i + 1}`, value: f })) },
-    { type: 'point', label: 'POINT 01', title: features[0] || '첫 번째 핵심 특징', body: `${name}만의 차별화된 기준입니다.`, imageUrl: heroImg },
+    { type: 'hero', label: sample?.kicker || (style === 'modern' ? 'FRESH LAUNCH' : 'EDITORIAL NOTE'), title: cleanTitle, emphasis: style === 'modern' ? '핵심 가치' : '의 새로운 기준', body: desc, chips: features.slice(0, 2).map(f => f.slice(0, 14)), imageUrl: heroImg },
+    { type: 'problem', label: 'PROBLEM', title: '이런 고민,\n해보셨나요?', body: `${cleanTitle}을(를) 선택하기 전에 가장 자주 확인하는 포인트를 정리했습니다.` },
+    { type: 'story', label: 'BRAND STORY', title: `${brandName || cleanTitle}이(가)\n지키는 기준`, body: desc, imageUrl: storyImg },
+    { type: 'summary', label: 'AT A GLANCE', title: '한눈에 보는 세 가지 이유', rows: features.slice(0, 3).map((f, i) => ({ key: `0${i + 1}`, value: f })) },
+    { type: 'point', label: 'POINT 01', title: features[0] || '첫 번째 핵심 특징', body: `${cleanTitle}만의 차별화된 기준입니다.`, imageUrl: pointImg },
     { type: 'point', label: 'POINT 02', title: features[1] || '두 번째 핵심 특징', body: '일상에서 체감할 수 있는 사용성을 담았습니다.' },
     { type: 'point', label: 'POINT 03', title: features[2] || '세 번째 핵심 특징', body: '꼼꼼한 마감과 구성으로 완성했습니다.' },
-    { type: 'detail', label: 'DETAIL', title: '가까이에서 확인하는 디테일', body: '소재·구성·마감을 사진과 함께 확인하세요.', imageUrl: heroImg },
+    { type: 'detail', label: 'DETAIL', title: '가까이에서\n확인하는 디테일', body: '소재·구성·마감을 사진과 함께 확인하세요.', imageUrl: detailImg },
     { type: 'scene', label: 'SCENE', title: '이런 순간에 함께하세요', body: '사용 환경에 맞춘 실제 활용 장면입니다.' },
     { type: 'howto', label: 'HOW TO USE', title: '이렇게 이용하면 가장 좋습니다', rows: [{ key: 'STEP 01', value: '구성품과 상태를 확인합니다.' }, { key: 'STEP 02', value: '용도에 맞게 간편하게 사용합니다.' }] },
     { type: 'faq', label: 'FAQ', title: '자주 묻는 질문', rows: faq.length ? faq.map(q => ({ key: q.q, value: q.a })) : [{ key: '배송 및 안내', value: '상세 조건은 주문/상담 페이지에서 확인해 주세요.' }] },
-    { type: 'spec', label: 'SPEC', title: '제품 정보', rows: specs.length ? specs : [{ key: '상품명', value: name }, ...(priceText ? [{ key: '가격', value: priceText }] : [])] },
+    { type: 'spec', label: 'SPEC', title: '제품 정보', rows: specs.length ? specs : [{ key: '상품명', value: cleanTitle }, ...(priceText ? [{ key: '가격', value: priceText }] : [])] },
     { type: 'policy', label: 'NOTICE', title: '구매·이용 안내', body: '가격·약정·교환 조건은 승인된 최신 기준으로 안내합니다.' },
-    { type: 'cta', label: brandName || 'START NOW', title: `${name}, 지금 시작해 보세요`, body: priceText ? `안내 가격: ${priceText}` : '자세한 조건과 혜택을 확인해 보세요.', ctaText: productFields.ctaText || '지금 확인하기', imageUrl: heroImg }
+    { type: 'cta', label: brandName || 'START NOW', title: `${cleanTitle},\n지금 시작해 보세요`, body: priceText ? `안내 가격: ${priceText}` : '자세한 조건과 혜택을 확인해 보세요.', ctaText: productFields.ctaText || '지금 확인하기', imageUrl: heroImg }
   ];
 
   // Expand or slice to match requested length (10, 20, 30) keeping hero first and cta last

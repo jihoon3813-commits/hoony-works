@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHooniServer } from '../src/server/app-server.mjs';
 import { HooniDatabase } from '../src/server/db.mjs';
-import { getProviderConnectionStatus } from '../src/server/config.mjs';
+import { getProviderConnectionStatus, getApiKey } from '../src/server/config.mjs';
 import { applyPronunciationDict } from '../src/server/providers.mjs';
 import { normalizeProductUrl } from '../src/server/product-importer.mjs';
 import { buildZipBuffer } from '../src/server/zip-builder.mjs';
@@ -182,7 +182,7 @@ try {
   assert.equal(presetGet.data.preset.defaultUsp, '120겹 수제 파이');
 
   // 12. Real API job fails honestly (no fake success) when keys are unset
-  if (!process.env.OPENAI_API_KEY && !process.env.GOOGLE_API_KEY && !process.env.GEMINI_API_KEY) {
+  if (!getApiKey('OpenAI') && !getApiKey('Google')) {
     const failJob = await api(`/api/workspaces/${wsId}/marketing/projects/${dp.projectId}/jobs`, {
       method: 'POST',
       headers: { 'Idempotency-Key': 'test-key-1' },

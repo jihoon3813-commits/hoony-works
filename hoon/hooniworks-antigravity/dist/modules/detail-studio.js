@@ -317,36 +317,98 @@ const hwDetailStudio = {
       const project = res.project;
       let activeIdx = 0;
 
+      const renderPreviewCard = (n, i) => {
+        const esc = hwMarketing.esc;
+        const p = n.payload || {};
+        const isModern = project.style === 'modern';
+        const isInv = !isModern && ['problem', 'detail', 'scene', 'howto'].includes(n.type);
+        const isCta = n.type === 'cta';
+        const cls = isCta ? (isModern ? 'cta-modern' : 'cta-editorial') : (isInv ? 'inv' : (i % 2 === 1 ? 'alt' : ''));
+        const chips = Array.isArray(p.chips) ? p.chips.filter(Boolean) : [];
+        const rows = Array.isArray(p.rows) ? p.rows.filter(r => r && (r.key || r.value)) : [];
+        const media = p.imageUrl
+          ? `<img class="mk-dp-media" src="${esc(p.imageUrl)}" alt="${esc(p.title || '')}">`
+          : (['hero', 'story', 'point', 'detail'].includes(n.type)
+              ? `<div class="mk-dp-placeholder"><strong>대표 사진 자리</strong><span>우측 [사진 생성] 또는 이미지 URL 입력</span></div>`
+              : '');
+        return `
+          <div class="mk-sec-preview ${cls} ${i === activeIdx ? 'active' : ''}" data-idx="${i}">
+            <span class="mk-sec-num">${i + 1}</span>
+            <div class="mk-dp-inner">
+              ${p.label ? `<div class="mk-dp-lab">${esc(p.label)}</div>` : ''}
+              ${n.type === 'hero'
+                ? `<h3 class="mk-dp-h1 ${isModern ? 'modern' : 'editorial'}">${esc(p.title || '')}${p.emphasis ? ` <em>${esc(p.emphasis)}</em>` : ''}</h3>`
+                : `<h4 class="mk-dp-h2">${esc(p.title || '')}${p.emphasis ? ` <em>${esc(p.emphasis)}</em>` : ''}</h4>`}
+              ${p.body ? `<p class="mk-dp-body">${esc(p.body)}</p>` : ''}
+              ${chips.length ? `<div class="mk-dp-chips">${chips.map(c => `<span class="mk-dp-chip">${esc(typeof c === 'string' ? c : `${c.label || ''} ${c.value || ''}`)}</span>`).join('')}</div>` : ''}
+              ${rows.length ? `<div class="mk-dp-grid">${rows.map(r => `<div class="mk-dp-card"><strong>${esc(r.key || r.title || '')}</strong><span>${esc(r.value || r.text || '')}</span></div>`).join('')}</div>` : ''}
+              ${isCta ? `<div class="mk-dp-cta-btn ${isModern ? 'modern' : 'editorial'}">${esc(p.ctaText || '지금 확인하기')} →</div>` : ''}
+            </div>
+            ${media}
+          </div>`;
+      };
+
       const renderInside = (el) => {
         const nodes = project.nodes || [];
         const esc = hwMarketing.esc;
-        el.querySelector('#dpEditLeft').innerHTML = nodes.map((n, i) => `
-          <div class="mk-sec-preview ${i === activeIdx ? 'active' : ''}" data-idx="${i}">
-            <span class="tag">${i + 1} · ${esc(n.type.toUpperCase())}${n.locked ? ' · 고정' : ''}</span>
-            <h4>${esc(n.payload?.title || '(제목 없음)')}</h4>
-            <p>${esc((n.payload?.body || '').slice(0, 60))}</p>
-            ${n.payload?.imageUrl ? `<img src="${esc(n.payload.imageUrl)}" style="width:100%;max-height:90px;object-fit:cover;border-radius:8px;margin-top:8px">` : ''}
-          </div>`).join('');
+        const isModern = project.style === 'modern';
+        const acc = project.settings?.accentColor || (isModern ? '#f29a1f' : '#7fb7c4');
+        const accText = isModern ? '#9e671a' : '#3a717e';
+        const imgReady = nodes.filter(n => n.payload?.imageUrl).length;
 
-        el.querySelector('#dpEditRight').innerHTML = nodes.map((n, i) => `
+        el.querySelector('#dpEditLeft').innerHTML = `
+          <div class="mk-stage-frame" style="--dp-acc:${esc(acc)};--dp-acc-text:${esc(accText)}">
+            ${nodes.map((n, i) => renderPreviewCard(n, i)).join('')}
+          </div>
+          <div class="mk-dp-footbar" style="margin-top:10px;border-radius:10px">
+            <span>사진 ${imgReady}/${nodes.length} · ${isModern ? '모던' : '에디토리얼'}</span>
+            <span>좌측 장을 누르면 우측 폼으로 이동</span>
+          </div>`;
+
+        el.querySelector('#dpEditRight').innerHTML = nodes.map((n, i) => {
+          const p = n.payload || {};
+          const chipStr = Array.isArray(p.chips) ? p.chips.map(c => typeof c === 'string' ? c : `${c.label || ''} ${c.value || ''}`.trim()).join(', ') : '';
+          return `
           <div class="mk-sec-card ${i === activeIdx ? 'active' : ''}" data-card="${i}">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
               <strong>${i + 1}. ${esc(n.type.toUpperCase())} ${n.locked ? '(고정)' : ''}</strong>
               <div class="flex" style="gap:6px">
                 ${!n.locked && i > 1 ? `<button class="btn ghost" style="padding:4px 8px;font-size:12px" data-move="${i}:-1">↑</button>` : ''}
                 ${!n.locked && i < nodes.length - 2 ? `<button class="btn ghost" style="padding:4px 8px;font-size:12px" data-move="${i}:1">↓</button>` : ''}
-                <button class="btn ghost" style="padding:4px 8px;font-size:12px" data-gen-sec="${esc(n.nodeId)}">사진 생성</button>
+                <button class="btn ghost" style="padding:4px 8px;font-size:12px" data-clear-img="${i}">사진 비우기</button>
+                <button class="btn primary" style="padding:4px 10px;font-size:12px" data-gen-sec="${esc(n.nodeId)}">사진 생성</button>
+              </div>
+            </div>
+            <div class="mk-form-grid" style="margin-bottom:8px">
+              <div class="mk-field" style="margin-bottom:0">
+                <label>라벨 (Eyebrow)</label>
+                <input data-edit="${i}:label" value="${esc(p.label || '')}">
+              </div>
+              <div class="mk-field" style="margin-bottom:0">
+                <label>칩 (쉼표 구분)</label>
+                <input data-edit-chips="${i}" placeholder="예: 겹 120, 필링 9종" value="${esc(chipStr)}">
+              </div>
+            </div>
+            <div class="mk-form-grid" style="margin-bottom:8px">
+              <div class="mk-field" style="margin-bottom:0">
+                <label>큰 제목</label>
+                <input data-edit="${i}:title" value="${esc(p.title || '')}">
+              </div>
+              <div class="mk-field" style="margin-bottom:0">
+                <label>강조 제목 (색상/굵기)</label>
+                <input data-edit="${i}:emphasis" value="${esc(p.emphasis || '')}">
               </div>
             </div>
             <div class="mk-field" style="margin-bottom:8px">
-              <label>제목</label>
-              <input data-edit="${i}:title" value="${esc(n.payload?.title || '')}">
+              <label>본문 설명</label>
+              <textarea data-edit="${i}:body" style="min-height:54px">${esc(p.body || '')}</textarea>
             </div>
             <div class="mk-field" style="margin-bottom:0">
-              <label>본문</label>
-              <textarea data-edit="${i}:body" style="min-height:54px">${esc(n.payload?.body || '')}</textarea>
+              <label>이미지 URL (직접 교체 가능)</label>
+              <input data-edit="${i}:imageUrl" placeholder="https://... (비워두면 AI 사진 생성 자리)" value="${esc(p.imageUrl || '')}">
             </div>
-          </div>`).join('');
+          </div>`;
+        }).join('');
 
         el.querySelectorAll('[data-idx]').forEach(p => {
           p.addEventListener('click', () => {
@@ -355,11 +417,40 @@ const hwDetailStudio = {
             el.querySelector(`[data-card="${activeIdx}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
           });
         });
+        const refreshSinglePreview = (idx) => {
+          const leftCard = el.querySelector(`#dpEditLeft [data-idx="${idx}"]`);
+          if (!leftCard) return;
+          const tmp = document.createElement('div');
+          tmp.innerHTML = renderPreviewCard(project.nodes[idx], idx).trim();
+          leftCard.replaceWith(tmp.firstElementChild);
+        };
         el.querySelectorAll('[data-edit]').forEach(inp => {
           inp.addEventListener('input', () => {
             const [idx, key] = inp.dataset.edit.split(':');
             const node = project.nodes[Number(idx)];
-            if (node) node.payload[key] = inp.value;
+            if (node) {
+              node.payload[key] = inp.value;
+              refreshSinglePreview(Number(idx));
+            }
+          });
+        });
+        el.querySelectorAll('[data-edit-chips]').forEach(inp => {
+          inp.addEventListener('input', () => {
+            const idx = Number(inp.dataset.editChips);
+            const node = project.nodes[idx];
+            if (node) {
+              node.payload.chips = inp.value.split(',').map(s => s.trim()).filter(Boolean);
+              refreshSinglePreview(idx);
+            }
+          });
+        });
+        el.querySelectorAll('[data-clear-img]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const idx = Number(btn.dataset.clearImg);
+            if (project.nodes[idx]) {
+              project.nodes[idx].payload.imageUrl = '';
+              renderInside(el);
+            }
           });
         });
         el.querySelectorAll('[data-move]').forEach(btn => {
@@ -402,8 +493,9 @@ const hwDetailStudio = {
             <strong>${hwMarketing.esc(project.title)}</strong>
             <span class="mk-pill" style="margin-left:8px">${project.style === 'modern' ? '모던' : '에디토리얼'} · ${(project.nodes || []).length}장 · v${project.headVersion}</span>
           </div>
-          <div class="flex" style="gap:8px">
+          <div class="flex" style="gap:6px;flex-wrap:wrap">
             <button class="btn ghost" id="dpAiPlanBtn">AI 기획안 생성</button>
+            <button class="btn ghost" id="dpFullViewBtn">전체 미리보기</button>
             <button class="btn ghost" id="dpSaveBtn">변경 저장</button>
             <button class="btn ghost" id="dpHtmlBtn">HTML 다운로드</button>
             <button class="btn primary" id="dpZipBtn">ZIP 다운로드</button>
@@ -418,6 +510,19 @@ const hwDetailStudio = {
       hwMarketing.openModal(html, {
         onMount: (el) => {
           renderInside(el);
+          el.querySelector('#dpFullViewBtn')?.addEventListener('click', async () => {
+            try {
+              await hwMarketing.api(`/projects/${encodeURIComponent(project.projectId)}`, {
+                method: 'PATCH',
+                body: { expectedVersion: project.headVersion, nodes: project.nodes }
+              }).then(s => Object.assign(project, s.project));
+              const r = await hwMarketing.api(`/projects/${encodeURIComponent(project.projectId)}/export`, {
+                method: 'POST',
+                body: { variant: 'html' }
+              });
+              window.open(r.downloadUrl, '_blank', 'noopener');
+            } catch (err) { toast(err.message); }
+          });
           el.querySelector('#dpSaveBtn')?.addEventListener('click', async () => {
             try {
               const saved = await hwMarketing.api(`/projects/${encodeURIComponent(project.projectId)}`, {
