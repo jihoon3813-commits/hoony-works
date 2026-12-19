@@ -460,21 +460,25 @@ export async function generateStructuredJson({
         userContent.push({ type: 'image_url', image_url: { url: `data:${img.mimeType};base64,${img.data}` } });
       }
     }
+    const reqBody = {
+      model,
+      response_format: { type: 'json_object' },
+      messages: [
+        { role: 'system', content: systemPrompt || 'Respond strictly with valid JSON.' },
+        { role: 'user', content: userContent }
+      ]
+    };
+    // GPT-5 / GPT-6 / o-series reasoning models reject custom temperature values (only default 1 is allowed)
+    if (/^gpt-4/i.test(model)) {
+      reqBody.temperature = temperature;
+    }
     const resp = await fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${openaiKey}`
       },
-      body: JSON.stringify({
-        model,
-        temperature,
-        response_format: { type: 'json_object' },
-        messages: [
-          { role: 'system', content: systemPrompt || 'Respond strictly with valid JSON.' },
-          { role: 'user', content: userContent }
-        ]
-      })
+      body: JSON.stringify(reqBody)
     });
     if (!resp.ok) {
       const errText = await resp.text();
