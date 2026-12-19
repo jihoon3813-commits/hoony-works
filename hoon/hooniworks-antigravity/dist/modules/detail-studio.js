@@ -168,7 +168,9 @@ const hwDetailStudio = {
   openMaterialsModal(sample) {
     const esc = hwMarketing.esc;
     const defaultStyle = sample?.style || 'editorial';
-    const lastFilled = hwMarketing.lastImport?.filled || {};
+    // Always start fresh when opening the creation modal (never leak previous URL import)
+    hwMarketing.lastImport = null;
+    const lastFilled = {};
     const html = `
       <div class="mk-dialog-head">
         <div>

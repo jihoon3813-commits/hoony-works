@@ -100,7 +100,9 @@ const hwAdStudio = {
   openCreateModal(templateId) {
     const sample = templateId ? this.templates.find(x => x.id === templateId) : null;
     const esc = hwMarketing.esc;
-    const lastFilled = hwMarketing.lastImport?.filled || {};
+    // Always start fresh when opening the creation modal (never leak previous URL import)
+    hwMarketing.lastImport = null;
+    const lastFilled = {};
     const html = `
       <div class="mk-dialog-head">
         <div>
