@@ -40,9 +40,6 @@ const hwMarketing = {
     const wrap = document.createElement('div');
     wrap.className = 'mk-backdrop';
     wrap.innerHTML = `<div class="mk-dialog ${className}" role="dialog" aria-modal="true">${html}</div>`;
-    wrap.addEventListener('click', (e) => {
-      if (e.target === wrap) this.closeModal();
-    });
     document.body.appendChild(wrap);
     this.modalEl = wrap;
     wrap.querySelectorAll('[data-mk-close]').forEach(btn => btn.addEventListener('click', () => this.closeModal()));
