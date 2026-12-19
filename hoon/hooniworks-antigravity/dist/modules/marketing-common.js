@@ -105,3 +105,166 @@ const hwMarketing = {
     a.remove();
   }
 };
+
+// Admin API Key Manager injected into "API 및 사용 설정" (#settings)
+const hwAdminKeys = {
+  meta: null,
+  testing: {},
+  lastMsg: {},
+
+  async refresh() {
+    try {
+      const r = await hwApi('/api/admin/providers');
+      this.meta = r.providers || null;
+      if (r.status && typeof hwServer === 'object') {
+        hwServer.providers = r.status;
+      }
+      if (typeof hwMarketing === 'object') hwMarketing.capabilities = null;
+    } catch {}
+  },
+
+  async save(provider) {
+    const inp = document.getElementById(`adm-key-${provider}`);
+    const val = (inp?.value || '').trim();
+    if (!val) {
+      toast(`${provider} API 키를 입력해 주세요.`);
+      return;
+    }
+    try {
+      const r = await hwApi('/api/admin/providers', {
+        method: 'POST',
+        body: { provider, apiKey: val }
+      });
+      this.meta = r.providers;
+      if (r.status && typeof hwServer === 'object') hwServer.providers = r.status;
+      if (typeof hwMarketing === 'object') hwMarketing.capabilities = null;
+      this.lastMsg[provider] = { ok: true, text: '암호화 저장 완료 — 이제 [연결 테스트]로 실제 통신을 확인하세요.' };
+      if (inp) inp.value = '';
+      render();
+      toast(`${provider} API 키를 저장했습니다.`);
+    } catch (err) {
+      this.lastMsg[provider] = { ok: false, text: err.message };
+      render();
+    }
+  },
+
+  async clear(provider) {
+    if (!confirm(`어드민에 저장된 ${provider} API 키를 삭제할까요? (환경변수 키는 유지됩니다)`)) return;
+    try {
+      const r = await hwApi('/api/admin/providers', {
+        method: 'POST',
+        body: { provider, action: 'clear' }
+      });
+      this.meta = r.providers;
+      if (r.status && typeof hwServer === 'object') hwServer.providers = r.status;
+      if (typeof hwMarketing === 'object') hwMarketing.capabilities = null;
+      this.lastMsg[provider] = { ok: true, text: '어드민 저장 키를 삭제했습니다.' };
+      render();
+    } catch (err) {
+      toast(err.message);
+    }
+  },
+
+  async test(provider) {
+    const inp = document.getElementById(`adm-key-${provider}`);
+    const typed = (inp?.value || '').trim();
+    this.testing[provider] = true;
+    this.lastMsg[provider] = null;
+    render();
+    try {
+      const r = await hwApi('/api/admin/providers/test', {
+        method: 'POST',
+        body: { provider, ...(typed ? { apiKey: typed } : {}) }
+      });
+      this.meta = r.providers || this.meta;
+      if (r.status && typeof hwServer === 'object') hwServer.providers = r.status;
+      if (typeof hwMarketing === 'object') hwMarketing.capabilities = null;
+      if (r.ok) {
+        const models = (r.detectedModels || []).slice(0, 5).join(', ');
+        this.lastMsg[provider] = {
+          ok: true,
+          text: `연결 성공 (HTTP ${r.httpStatus}, ${r.latencyMs}ms)${models ? ` · 확인 모델: ${models}` : ''}`
+        };
+        toast(`${provider} API 연결 확인 성공!`);
+      } else {
+        this.lastMsg[provider] = {
+          ok: false,
+          text: `${r.error || '연결 실패'}${r.latencyMs ? ` (${r.latencyMs}ms)` : ''}`
+        };
+        toast(`${provider} API 연결 실패`);
+      }
+    } catch (err) {
+      this.lastMsg[provider] = { ok: false, text: err.message };
+      toast(err.message);
+    } finally {
+      this.testing[provider] = false;
+      render();
+    }
+  },
+
+  renderCard() {
+    if (!this.meta) {
+      this.refresh().then(() => {
+        if (typeof route === 'string' && route === 'settings') render();
+      });
+    }
+    const esc = hwMarketing.esc;
+    const isServerless = Boolean(this.meta?.isServerless);
+    const row = (provider, title, placeholder, hint) => {
+      const m = this.meta?.[provider] || hwServer?.providers?.[provider] || {};
+      const configured = Boolean(m.configured);
+      const verified = Boolean(m.verifiedAt || m.liveVerified);
+      const srcLabel = m.source === 'env' ? '환경변수(.env / Vercel)' : (m.source === 'admin' ? '어드민 암호화 저장' : '미등록');
+      const badgeCls = verified ? 'ok' : (configured ? 'warn' : 'off');
+      const badgeText = verified ? '실연결 확인됨' : (configured ? '키 등록됨(미검증)' : '미연결');
+      const msg = this.lastMsg[provider];
+      const busy = Boolean(this.testing[provider]);
+      return `
+        <div style="border:1px solid #e6e2ef;border-radius:14px;padding:16px;background:#faf9fc;margin-top:12px">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
+            <div>
+              <strong style="font-size:15px">${esc(title)}</strong>
+              <span class="small muted" style="margin-left:8px">${esc(hint)}</span>
+            </div>
+            <span class="mk-cap ${badgeCls}"><i></i>${badgeText}</span>
+          </div>
+          <div class="small muted" style="margin-bottom:10px">
+            현재 소스: <b>${esc(srcLabel)}</b>
+            ${m.masked ? ` · 키: <code>${esc(m.masked)}</code>` : ''}
+            ${m.verifiedAt ? ` · 마지막 확인: ${esc(m.verifiedAt.slice(0, 19).replace('T', ' '))}` : ''}
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+            <input id="adm-key-${provider}" type="password" autocomplete="off" placeholder="${configured ? '새 키로 교체할 때만 입력하세요' : placeholder}" style="flex:1;min-width:220px;border:1px solid #d5d0e3;border-radius:10px;padding:9px 12px;font-size:13px;background:#fff">
+            <button class="btn primary sm" type="button" onclick="hwAdminKeys.save('${provider}')">키 저장</button>
+            <button class="btn sm" type="button" ${busy ? 'disabled' : ''} onclick="hwAdminKeys.test('${provider}')">${busy ? '확인 중...' : '연결 테스트'}</button>
+            ${m.source === 'admin' ? `<button class="btn ghost sm" type="button" onclick="hwAdminKeys.clear('${provider}')">삭제</button>` : ''}
+          </div>
+          ${msg ? `<div class="mk-notice ${msg.ok ? '' : 'err'}" style="margin-top:10px;padding:8px 12px;font-size:12px">${esc(msg.text)}</div>` : ''}
+        </div>`;
+    };
+
+    return `
+      <section class="panel" style="margin-top:20px">
+        <div class="flex between" style="flex-wrap:wrap;gap:8px">
+          <div>
+            <h3>어드민 API 키 입력 및 연결 확인</h3>
+            <p class="settings-note" style="margin-top:4px">
+              입력한 키는 서버에서 <b>AES-256-GCM 암호화</b>되어 저장되며, 브라우저로 평문이 다시 노출되지 않습니다. [연결 테스트]는 생성 비용이 들지 않는 모델 조회 API로 검증합니다.
+            </p>
+          </div>
+          <span class="badge outline">${icon('lock')}서버 암호화 저장</span>
+        </div>
+        ${isServerless ? `<div class="mk-notice warn" style="margin-top:10px">현재 Vercel 서버리스 환경입니다. 여기서 입력한 키는 인스턴스가 재시작되면 초기화될 수 있으므로, 운영 영구 적용은 Vercel <b>Environment Variables</b>에 <code>OPENAI_API_KEY</code>, <code>GOOGLE_API_KEY</code>를 등록해 주세요.</div>` : ''}
+        ${row('OpenAI', 'OpenAI API', 'sk-proj-... 입력', 'GPT-4.1 mini · GPT-Image 1.5 · TTS')}
+        ${row('Google', 'Google Gemini API', 'AIza... 입력', 'Gemini 2.5 Flash · Imagen 4 · Omni/Veo 영상')}
+      </section>`;
+  }
+};
+
+if (typeof settingsPage === 'function') {
+  const _prevSettingsPageForAdminKeys = settingsPage;
+  settingsPage = function () {
+    const html = _prevSettingsPageForAdminKeys();
+    return html + hwAdminKeys.renderCard();
+  };
+}

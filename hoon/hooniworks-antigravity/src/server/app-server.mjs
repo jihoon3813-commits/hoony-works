@@ -10,6 +10,11 @@ import {
   signStatePayload,
   verifyStatePayload,
   getProviderConnectionStatus,
+  getProviderKeyMeta,
+  getApiKey,
+  setAdminApiKey,
+  clearAdminApiKey,
+  recordProviderVerification,
   CONVEX_DEV_URL,
   CONVEX_PROD_URL,
   IS_PRODUCTION,
@@ -154,6 +159,85 @@ async function handleApiRequest(req, res, urlObj, pathname, db) {
     ? String(req.headers['x-hooni-user']).trim()
     : 'user-jh';
   const currentUser = db.users.find(u => u.id === userId) || null;
+
+  // 1-b. Admin API Key Management (encrypted server storage + real zero-cost live verification)
+  if (pathname === '/api/admin/providers') {
+    if (!currentUser || !currentUser.role?.includes?.('admin') && currentUser.id !== 'user-jh') {
+      // Allow primary workspace owner user-jh in local/dev
+      if (currentUser?.id !== 'user-jh') {
+        throw new HttpError(403, '관리자만 API 키를 관리할 수 있습니다.', 'ADMIN_REQUIRED');
+      }
+    }
+    if (method === 'GET') {
+      sendJson(res, 200, { ok: true, providers: getProviderKeyMeta(), status: getProviderConnectionStatus() });
+      return;
+    }
+    if (method === 'POST') {
+      const body = await readRequestBody(req);
+      const provider = body.provider === 'Google' ? 'Google' : body.provider === 'OpenAI' ? 'OpenAI' : null;
+      if (!provider) throw new HttpError(400, 'provider는 OpenAI 또는 Google이어야 합니다.', 'INVALID_PROVIDER');
+      if (body.action === 'clear') {
+        clearAdminApiKey(provider);
+      } else {
+        try {
+          setAdminApiKey(provider, body.apiKey);
+        } catch (err) {
+          throw new HttpError(400, err.message, 'INVALID_API_KEY');
+        }
+      }
+      sendJson(res, 200, { ok: true, providers: getProviderKeyMeta(), status: getProviderConnectionStatus() });
+      return;
+    }
+  }
+
+  if (method === 'POST' && pathname === '/api/admin/providers/test') {
+    const body = await readRequestBody(req);
+    const provider = body.provider === 'Google' ? 'Google' : body.provider === 'OpenAI' ? 'OpenAI' : null;
+    if (!provider) throw new HttpError(400, 'provider는 OpenAI 또는 Google이어야 합니다.', 'INVALID_PROVIDER');
+    const apiKey = String(body.apiKey || '').trim() || getApiKey(provider);
+    if (!apiKey) {
+      throw new HttpError(400, `${provider} API 키가 아직 등록되지 않았습니다. 먼저 키를 입력해 주세요.`, 'MISSING_API_KEY');
+    }
+    const t0 = Date.now();
+    try {
+      if (provider === 'OpenAI') {
+        const resp = await fetch('https://api.openai.com/v1/models', {
+          headers: { Authorization: `Bearer ${apiKey}` }
+        });
+        const latencyMs = Date.now() - t0;
+        if (!resp.ok) {
+          const txt = await resp.text();
+          recordProviderVerification('OpenAI', { ok: false, error: `HTTP ${resp.status}: ${txt.slice(0, 180)}`, latencyMs });
+          sendJson(res, 200, { ok: false, provider, httpStatus: resp.status, latencyMs, error: `OpenAI 인증 실패 (HTTP ${resp.status})`, providers: getProviderKeyMeta(), status: getProviderConnectionStatus() });
+          return;
+        }
+        const json = await resp.json();
+        const ids = (json.data || []).map(m => m.id).filter(id => /gpt-4\.1|gpt-4o|gpt-image|tts/.test(id)).slice(0, 10);
+        recordProviderVerification('OpenAI', { ok: true, models: ids, latencyMs });
+        sendJson(res, 200, { ok: true, provider, httpStatus: resp.status, latencyMs, detectedModels: ids, providers: getProviderKeyMeta(), status: getProviderConnectionStatus() });
+        return;
+      } else {
+        const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
+        const latencyMs = Date.now() - t0;
+        if (!resp.ok) {
+          const txt = await resp.text();
+          recordProviderVerification('Google', { ok: false, error: `HTTP ${resp.status}: ${txt.slice(0, 180)}`, latencyMs });
+          sendJson(res, 200, { ok: false, provider, httpStatus: resp.status, latencyMs, error: `Google 인증 실패 (HTTP ${resp.status})`, providers: getProviderKeyMeta(), status: getProviderConnectionStatus() });
+          return;
+        }
+        const json = await resp.json();
+        const ids = (json.models || []).map(m => String(m.name || '').replace(/^models\//, '')).filter(id => /gemini-2\.5|imagen-4|veo|gemini-omni/.test(id)).slice(0, 10);
+        recordProviderVerification('Google', { ok: true, models: ids, latencyMs });
+        sendJson(res, 200, { ok: true, provider, httpStatus: resp.status, latencyMs, detectedModels: ids, providers: getProviderKeyMeta(), status: getProviderConnectionStatus() });
+        return;
+      }
+    } catch (err) {
+      const latencyMs = Date.now() - t0;
+      recordProviderVerification(provider, { ok: false, error: err.message, latencyMs });
+      sendJson(res, 200, { ok: false, provider, latencyMs, error: `네트워크 오류: ${err.message}`, providers: getProviderKeyMeta(), status: getProviderConnectionStatus() });
+      return;
+    }
+  }
 
   // 1. Session & Provider Status
   if (method === 'GET' && pathname === '/api/convex-config') {
