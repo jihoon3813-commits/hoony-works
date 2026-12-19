@@ -48,6 +48,7 @@
 .mk-backdrop{position:fixed;inset:0;background:rgba(10,11,16,.8);backdrop-filter:blur(6px);z-index:9900;display:flex;align-items:center;justify-content:center;padding:14px}
 .mk-dialog{background:#fff;color:#1e1d26;border-radius:18px;max-width:1440px;width:96vw;height:93vh;max-height:93vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 28px 72px rgba(0,0,0,.42)}
 .mk-dialog.mobile-preview{max-width:680px;width:94vw;height:92vh;background:#16171b;color:#fff}
+.mk-dialog.mk-confirm{max-width:460px;width:92vw;height:auto;max-height:none;background:#fff;color:#1e1d26}
 .mk-dialog-head{flex:0 0 auto;padding:14px 22px;border-bottom:1px solid #ebe8f2;display:flex;align-items:center;justify-content:space-between;gap:12px;background:#fff;z-index:5}
 .mk-dialog.mobile-preview .mk-dialog-head{background:#16171b;border-bottom-color:#2a2c34}
 .mk-dialog-body{padding:22px;overflow-y:auto;flex:1 1 auto;min-height:0;overscroll-behavior:contain}

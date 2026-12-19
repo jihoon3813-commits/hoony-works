@@ -457,13 +457,43 @@ const hwAdStudio = {
     });
   },
 
-  async deleteProject(projectId) {
-    if (!confirm('이 광고영상 작업을 삭제할까요?')) return;
-    try {
-      await hwMarketing.api(`/projects/${encodeURIComponent(projectId)}`, { method: 'DELETE' });
-      await this.ensureLoaded(true);
-      render();
-      toast('삭제되었습니다.');
-    } catch (err) { toast(err.message); }
+  deleteProject(projectId) {
+    const p = this.projects.find(x => x.projectId === projectId);
+    const title = p?.title || '이 광고영상 작업';
+    hwMarketing.openModal(`
+      <div class="mk-dialog-head">
+        <strong>광고영상 작업 삭제</strong>
+        <button class="icon-btn" data-mk-close>✕</button>
+      </div>
+      <div class="mk-dialog-body" style="padding:24px;background:#fff;color:#1e1d26">
+        <p style="margin:0;font-size:14.5px;line-height:1.6"><strong>${hwMarketing.esc(title)}</strong> 작업을 삭제할까요?<br><span style="color:#6d687b;font-size:12.5px">삭제 후에는 복구할 수 없습니다.</span></p>
+      </div>
+      <div class="mk-dialog-foot" style="background:#faf9fc">
+        <span></span>
+        <div class="flex" style="gap:8px">
+          <button class="btn ghost" data-mk-close>취소</button>
+          <button class="btn primary" id="avConfirmDeleteBtn" style="background:#d93025;border-color:#d93025">삭제 확인</button>
+        </div>
+      </div>`, {
+      className: 'mk-confirm',
+      onMount: (el) => {
+        el.querySelector('#avConfirmDeleteBtn')?.addEventListener('click', async () => {
+          const btn = el.querySelector('#avConfirmDeleteBtn');
+          btn.disabled = true;
+          btn.textContent = '삭제 중...';
+          try {
+            await hwMarketing.api(`/projects/${encodeURIComponent(projectId)}`, { method: 'DELETE' });
+            hwMarketing.closeModal();
+            await this.ensureLoaded(true);
+            render();
+            toast('삭제되었습니다.');
+          } catch (err) {
+            btn.disabled = false;
+            btn.textContent = '삭제 확인';
+            toast('삭제 실패: ' + err.message);
+          }
+        });
+      }
+    });
   }
 };

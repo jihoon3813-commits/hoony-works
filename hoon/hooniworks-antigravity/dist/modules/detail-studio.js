@@ -93,11 +93,12 @@ const hwDetailStudio = {
     if (!this.projects.length) {
       return `<div class="panel" style="padding:36px;text-align:center">
         <h3>아직 저장된 상세페이지 프로젝트가 없습니다</h3>
-        <p class="muted">‘만들기’ 탭에서 스타일을 고르거나 새 상세페이지를 시작하세요.</p>
-        <button class="btn primary" onclick="hwDetailStudio.setTab('create')">스타일 둘러보기</button>
+        <p class="muted">위 버튼에서 스타일을 고르고 새 상세페이지를 만들어 보세요.</p>
       </div>`;
     }
-    return this.projects.map(p => `
+    return this.projects.map(p => {
+      const ts = p.createdAt ? p.createdAt.slice(0, 16).replace('T', ' ') : '';
+      return `
       <div class="mk-proj-row">
         <div>
           <strong style="font-size:15px">${hwMarketing.esc(p.title)}</strong>
@@ -106,14 +107,16 @@ const hwDetailStudio = {
             <span class="mk-pill">${(p.nodes || []).length}장</span>
             <span class="mk-pill">v${p.headVersion}</span>
             <span class="mk-pill">${hwMarketing.esc(p.state)}</span>
+            ${ts ? `<span class="mk-pill">${hwMarketing.esc(ts)}</span>` : ''}
             ${p.approvedVersion === p.headVersion ? `<span class="mk-pill" style="background:#e6f6ee;color:#1b6e44">승인됨</span>` : ''}
           </div>
         </div>
         <div class="flex" style="gap:8px">
           <button class="btn primary" onclick="hwDetailStudio.openEditor('${hwMarketing.esc(p.projectId)}')">열기 / 편집</button>
-          <button class="btn ghost" onclick="hwDetailStudio.deleteProject('${hwMarketing.esc(p.projectId)}')">삭제</button>
+          <button class="btn ghost" style="color:#c53030" onclick="hwDetailStudio.deleteProject('${hwMarketing.esc(p.projectId)}')">삭제</button>
         </div>
-      </div>`).join('');
+      </div>`;
+    }).join('');
   },
 
   setTab(tab) {
@@ -606,13 +609,43 @@ const hwDetailStudio = {
     }
   },
 
-  async deleteProject(projectId) {
-    if (!confirm('이 상세페이지 프로젝트를 삭제할까요?')) return;
-    try {
-      await hwMarketing.api(`/projects/${encodeURIComponent(projectId)}`, { method: 'DELETE' });
-      await this.ensureLoaded(true);
-      render();
-      toast('삭제되었습니다.');
-    } catch (err) { toast(err.message); }
+  deleteProject(projectId) {
+    const p = this.projects.find(x => x.projectId === projectId);
+    const title = p?.title || '이 상세페이지 프로젝트';
+    hwMarketing.openModal(`
+      <div class="mk-dialog-head">
+        <strong>프로젝트 삭제</strong>
+        <button class="icon-btn" data-mk-close>✕</button>
+      </div>
+      <div class="mk-dialog-body" style="padding:24px;background:#fff;color:#1e1d26">
+        <p style="margin:0;font-size:14.5px;line-height:1.6"><strong>${hwMarketing.esc(title)}</strong> 프로젝트를 삭제할까요?<br><span style="color:#6d687b;font-size:12.5px">삭제 후에는 복구할 수 없습니다.</span></p>
+      </div>
+      <div class="mk-dialog-foot" style="background:#faf9fc">
+        <span></span>
+        <div class="flex" style="gap:8px">
+          <button class="btn ghost" data-mk-close>취소</button>
+          <button class="btn primary" id="dpConfirmDeleteBtn" style="background:#d93025;border-color:#d93025">삭제 확인</button>
+        </div>
+      </div>`, {
+      className: 'mk-confirm',
+      onMount: (el) => {
+        el.querySelector('#dpConfirmDeleteBtn')?.addEventListener('click', async () => {
+          const btn = el.querySelector('#dpConfirmDeleteBtn');
+          btn.disabled = true;
+          btn.textContent = '삭제 중...';
+          try {
+            await hwMarketing.api(`/projects/${encodeURIComponent(projectId)}`, { method: 'DELETE' });
+            hwMarketing.closeModal();
+            await this.ensureLoaded(true);
+            render();
+            toast('삭제되었습니다.');
+          } catch (err) {
+            btn.disabled = false;
+            btn.textContent = '삭제 확인';
+            toast('삭제 실패: ' + err.message);
+          }
+        });
+      }
+    });
   }
 };
