@@ -109,24 +109,40 @@ const hwMarketing = {
 // Admin API Key Manager injected into "API 및 사용 설정" (#settings)
 const hwAdminKeys = {
   meta: null,
+  loaded: false,
+  loading: false,
+  loadError: null,
   testing: {},
   lastMsg: {},
+  draftKeys: { OpenAI: '', Google: '' },
 
-  async refresh() {
+  async refresh(force = false) {
+    if (this.loading) return;
+    if (this.loaded && !force) return;
+    this.loading = true;
+    this.loadError = null;
     try {
       const r = await hwApi('/api/admin/providers');
-      this.meta = r.providers || null;
+      this.meta = r.providers || {};
       if (r.status && typeof hwServer === 'object') {
         hwServer.providers = r.status;
       }
       if (typeof hwMarketing === 'object') hwMarketing.capabilities = null;
-    } catch {}
+    } catch (err) {
+      this.meta = {};
+      this.loadError = err.message || '서버 상태를 불러오지 못했습니다. 서버를 재시작했는지 확인해 주세요.';
+    } finally {
+      this.loaded = true;
+      this.loading = false;
+    }
   },
 
   async save(provider) {
     const inp = document.getElementById(`adm-key-${provider}`);
-    const val = (inp?.value || '').trim();
+    const val = ((inp?.value) || this.draftKeys[provider] || '').trim();
     if (!val) {
+      this.lastMsg[provider] = { ok: false, text: `${provider} API 키를 먼저 입력해 주세요.` };
+      render();
       toast(`${provider} API 키를 입력해 주세요.`);
       return;
     }
@@ -136,6 +152,9 @@ const hwAdminKeys = {
         body: { provider, apiKey: val }
       });
       this.meta = r.providers;
+      this.loaded = true;
+      this.loadError = null;
+      this.draftKeys[provider] = '';
       if (r.status && typeof hwServer === 'object') hwServer.providers = r.status;
       if (typeof hwMarketing === 'object') hwMarketing.capabilities = null;
       this.lastMsg[provider] = { ok: true, text: '암호화 저장 완료 — 이제 [연결 테스트]로 실제 통신을 확인하세요.' };
@@ -145,6 +164,7 @@ const hwAdminKeys = {
     } catch (err) {
       this.lastMsg[provider] = { ok: false, text: err.message };
       render();
+      toast(err.message);
     }
   },
 
@@ -167,7 +187,7 @@ const hwAdminKeys = {
 
   async test(provider) {
     const inp = document.getElementById(`adm-key-${provider}`);
-    const typed = (inp?.value || '').trim();
+    const typed = ((inp?.value) || this.draftKeys[provider] || '').trim();
     this.testing[provider] = true;
     this.lastMsg[provider] = null;
     render();
@@ -177,6 +197,7 @@ const hwAdminKeys = {
         body: { provider, ...(typed ? { apiKey: typed } : {}) }
       });
       this.meta = r.providers || this.meta;
+      this.loaded = true;
       if (r.status && typeof hwServer === 'object') hwServer.providers = r.status;
       if (typeof hwMarketing === 'object') hwMarketing.capabilities = null;
       if (r.ok) {
@@ -202,8 +223,14 @@ const hwAdminKeys = {
     }
   },
 
+  toggleShow(provider) {
+    const inp = document.getElementById(`adm-key-${provider}`);
+    if (!inp) return;
+    inp.type = inp.type === 'password' ? 'text' : 'password';
+  },
+
   renderCard() {
-    if (!this.meta) {
+    if (!this.loaded && !this.loading) {
       this.refresh().then(() => {
         if (typeof route === 'string' && route === 'settings') render();
       });
@@ -219,6 +246,7 @@ const hwAdminKeys = {
       const badgeText = verified ? '실연결 확인됨' : (configured ? '키 등록됨(미검증)' : '미연결');
       const msg = this.lastMsg[provider];
       const busy = Boolean(this.testing[provider]);
+      const draft = this.draftKeys[provider] || '';
       return `
         <div style="border:1px solid #e6e2ef;border-radius:14px;padding:16px;background:#faf9fc;margin-top:12px">
           <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
@@ -234,7 +262,8 @@ const hwAdminKeys = {
             ${m.verifiedAt ? ` · 마지막 확인: ${esc(m.verifiedAt.slice(0, 19).replace('T', ' '))}` : ''}
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
-            <input id="adm-key-${provider}" type="password" autocomplete="off" placeholder="${configured ? '새 키로 교체할 때만 입력하세요' : placeholder}" style="flex:1;min-width:220px;border:1px solid #d5d0e3;border-radius:10px;padding:9px 12px;font-size:13px;background:#fff">
+            <input id="adm-key-${provider}" type="password" autocomplete="off" spellcheck="false" value="${esc(draft)}" oninput="hwAdminKeys.draftKeys.${provider}=this.value" onkeydown="if(event.key==='Enter'){event.preventDefault();hwAdminKeys.save('${provider}');}" placeholder="${configured ? '새 키로 교체할 때만 입력하세요' : placeholder}" style="flex:1;min-width:220px;border:1px solid #d5d0e3;border-radius:10px;padding:9px 12px;font-size:13px;background:#fff">
+            <button class="btn ghost sm" type="button" onclick="hwAdminKeys.toggleShow('${provider}')">보기</button>
             <button class="btn primary sm" type="button" onclick="hwAdminKeys.save('${provider}')">키 저장</button>
             <button class="btn sm" type="button" ${busy ? 'disabled' : ''} onclick="hwAdminKeys.test('${provider}')">${busy ? '확인 중...' : '연결 테스트'}</button>
             ${m.source === 'admin' ? `<button class="btn ghost sm" type="button" onclick="hwAdminKeys.clear('${provider}')">삭제</button>` : ''}
@@ -254,6 +283,7 @@ const hwAdminKeys = {
           </div>
           <span class="badge outline">${icon('lock')}서버 암호화 저장</span>
         </div>
+        ${this.loadError ? `<div class="mk-notice warn" style="margin-top:10px">서버 상태 조회 안내: ${esc(this.loadError)}</div>` : ''}
         ${isServerless ? `<div class="mk-notice warn" style="margin-top:10px">현재 Vercel 서버리스 환경입니다. 여기서 입력한 키는 인스턴스가 재시작되면 초기화될 수 있으므로, 운영 영구 적용은 Vercel <b>Environment Variables</b>에 <code>OPENAI_API_KEY</code>, <code>GOOGLE_API_KEY</code>를 등록해 주세요.</div>` : ''}
         ${row('OpenAI', 'OpenAI API', 'sk-proj-... 입력', 'GPT-4.1 mini · GPT-Image 1.5 · TTS')}
         ${row('Google', 'Google Gemini API', 'AIza... 입력', 'Gemini 2.5 Flash · Imagen 4 · Omni/Veo 영상')}
