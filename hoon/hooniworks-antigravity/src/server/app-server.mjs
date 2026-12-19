@@ -14,6 +14,7 @@ import {
   getApiKey,
   setAdminApiKey,
   clearAdminApiKey,
+  setAdminModels,
   recordProviderVerification,
   CONVEX_DEV_URL,
   CONVEX_PROD_URL,
@@ -178,6 +179,8 @@ async function handleApiRequest(req, res, urlObj, pathname, db) {
       if (!provider) throw new HttpError(400, 'provider는 OpenAI 또는 Google이어야 합니다.', 'INVALID_PROVIDER');
       if (body.action === 'clear') {
         clearAdminApiKey(provider);
+      } else if (body.action === 'save_models') {
+        setAdminModels(provider, body.models || {});
       } else {
         try {
           setAdminApiKey(provider, body.apiKey);
@@ -212,7 +215,7 @@ async function handleApiRequest(req, res, urlObj, pathname, db) {
           return;
         }
         const json = await resp.json();
-        const ids = (json.data || []).map(m => m.id).filter(id => /gpt-4\.1|gpt-4o|gpt-image|tts/.test(id)).slice(0, 10);
+        const ids = (json.data || []).map(m => m.id).filter(id => /gpt-|o3|o4|tts|image|sora/i.test(id)).sort().slice(0, 40);
         recordProviderVerification('OpenAI', { ok: true, models: ids, latencyMs });
         sendJson(res, 200, { ok: true, provider, httpStatus: resp.status, latencyMs, detectedModels: ids, providers: getProviderKeyMeta(), status: getProviderConnectionStatus() });
         return;
@@ -226,7 +229,7 @@ async function handleApiRequest(req, res, urlObj, pathname, db) {
           return;
         }
         const json = await resp.json();
-        const ids = (json.models || []).map(m => String(m.name || '').replace(/^models\//, '')).filter(id => /gemini-2\.5|imagen-4|veo|gemini-omni/.test(id)).slice(0, 10);
+        const ids = (json.models || []).map(m => String(m.name || '').replace(/^models\//, '')).filter(id => /gemini|imagen|veo/i.test(id)).sort().slice(0, 40);
         recordProviderVerification('Google', { ok: true, models: ids, latencyMs });
         sendJson(res, 200, { ok: true, provider, httpStatus: resp.status, latencyMs, detectedModels: ids, providers: getProviderKeyMeta(), status: getProviderConnectionStatus() });
         return;

@@ -144,9 +144,42 @@ export function clearAdminApiKey(provider) {
   const p = provider === 'Google' ? 'Google' : provider === 'OpenAI' ? 'OpenAI' : null;
   if (!p) throw new Error('지원하지 않는 공급자입니다.');
   const store = readAdminKeysFile();
-  delete store[p];
+  if (store[p]) {
+    delete store[p].cipher;
+    delete store[p].masked;
+    delete store[p].verifiedAt;
+    store[p].lastStatus = 'unconfigured';
+  }
   writeAdminKeysFile(store);
   return { provider: p, cleared: true };
+}
+
+export function setAdminModels(provider, models = {}) {
+  const p = provider === 'Google' ? 'Google' : provider === 'OpenAI' ? 'OpenAI' : null;
+  if (!p) throw new Error('지원하지 않는 공급자입니다.');
+  const store = readAdminKeysFile();
+  store[p] = store[p] || {};
+  const allowed = p === 'OpenAI'
+    ? ['textModel', 'imageModel', 'voiceModel']
+    : ['textModel', 'imageModel', 'videoModel', 'voiceModel'];
+  const next = { ...(store[p].models || {}) };
+  for (const key of allowed) {
+    if (key in models) {
+      const val = String(models[key] || '').trim();
+      if (val) next[key] = val.slice(0, 80);
+      else delete next[key];
+    }
+  }
+  store[p].models = next;
+  store[p].modelsUpdatedAt = new Date().toISOString();
+  writeAdminKeysFile(store);
+  return { provider: p, models: next, updatedAt: store[p].modelsUpdatedAt };
+}
+
+export function getAdminModels(provider) {
+  const p = provider === 'Google' ? 'Google' : provider === 'OpenAI' ? 'OpenAI' : null;
+  if (!p) return {};
+  return readAdminKeysFile()[p]?.models || {};
 }
 
 export function recordProviderVerification(provider, { ok, error = null, models = [], latencyMs = null }) {
@@ -205,6 +238,7 @@ export function getProviderKeyMeta() {
       lastError: adminEntry.lastError || null,
       lastLatencyMs: adminEntry.lastLatencyMs ?? null,
       detectedModels: adminEntry.detectedModels || [],
+      models: adminEntry.models || {},
       isServerless
     };
   };
@@ -219,6 +253,8 @@ export function getProviderConnectionStatus() {
   const openaiKey = getApiKey('OpenAI');
   const googleKey = getApiKey('Google');
   const meta = getProviderKeyMeta();
+  const oaModels = meta.OpenAI.models || {};
+  const ggModels = meta.Google.models || {};
   return {
     OpenAI: {
       configured: Boolean(openaiKey),
@@ -227,9 +263,9 @@ export function getProviderConnectionStatus() {
       liveVerified: Boolean(meta.OpenAI.verifiedAt),
       verifiedAt: meta.OpenAI.verifiedAt,
       mode: openaiKey ? (meta.OpenAI.verifiedAt ? 'live_verified' : 'configured_unverified') : 'unconfigured',
-      textModel: process.env.TEXT_MODEL || serverEnv.TEXT_MODEL || 'gpt-4.1-mini',
-      imageModel: process.env.IMAGE_MODEL || serverEnv.IMAGE_MODEL || 'gpt-image-1.5',
-      voiceModel: process.env.TTS_MODEL || serverEnv.TTS_MODEL || 'gpt-4o-mini-tts',
+      textModel: oaModels.textModel || process.env.TEXT_MODEL || serverEnv.TEXT_MODEL || 'gpt-4.1-mini',
+      imageModel: oaModels.imageModel || process.env.IMAGE_MODEL || serverEnv.IMAGE_MODEL || 'gpt-image-1.5',
+      voiceModel: oaModels.voiceModel || process.env.TTS_MODEL || serverEnv.TTS_MODEL || 'gpt-4o-mini-tts',
       deprecatedReplaced: true,
       priceCheckedDate: '2026-12-19',
       missingReason: openaiKey ? null : 'OPENAI_API_KEY 환경변수 또는 어드민 키가 설정되지 않았습니다.'
@@ -241,11 +277,11 @@ export function getProviderConnectionStatus() {
       liveVerified: Boolean(meta.Google.verifiedAt),
       verifiedAt: meta.Google.verifiedAt,
       mode: googleKey ? (meta.Google.verifiedAt ? 'live_verified' : 'configured_unverified') : 'unconfigured',
-      textModel: process.env.GEMINI_TEXT_MODEL || serverEnv.GEMINI_TEXT_MODEL || 'gemini-2.5-flash',
-      imageModel: process.env.GEMINI_IMAGE_MODEL || serverEnv.GEMINI_IMAGE_MODEL || 'imagen-4.0-generate-001',
-      videoModel: process.env.VIDEO_MODEL || serverEnv.VIDEO_MODEL || 'gemini-omni-1.2-flash',
+      textModel: ggModels.textModel || process.env.GEMINI_TEXT_MODEL || serverEnv.GEMINI_TEXT_MODEL || 'gemini-2.5-flash',
+      imageModel: ggModels.imageModel || process.env.GEMINI_IMAGE_MODEL || serverEnv.GEMINI_IMAGE_MODEL || 'imagen-4.0-generate-001',
+      videoModel: ggModels.videoModel || process.env.VIDEO_MODEL || serverEnv.VIDEO_MODEL || 'gemini-omni-1.2-flash',
       videoFallbackModel: process.env.VIDEO_FALLBACK_MODEL || serverEnv.VIDEO_FALLBACK_MODEL || 'veo-2.0-generate-001',
-      voiceModel: process.env.VOICE_MODEL || serverEnv.VOICE_MODEL || 'gemini-2.5-flash',
+      voiceModel: ggModels.voiceModel || process.env.VOICE_MODEL || serverEnv.VOICE_MODEL || 'gemini-2.5-flash',
       deprecatedReplaced: true,
       priceCheckedDate: '2026-12-19',
       missingReason: googleKey ? null : 'GOOGLE_API_KEY 또는 어드민 키가 설정되지 않았습니다.'

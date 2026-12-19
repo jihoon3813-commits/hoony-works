@@ -223,6 +223,33 @@ const hwAdminKeys = {
     }
   },
 
+  async saveModels(provider) {
+    const fields = provider === 'OpenAI'
+      ? ['textModel', 'imageModel', 'voiceModel']
+      : ['textModel', 'imageModel', 'videoModel', 'voiceModel'];
+    const models = {};
+    for (const k of fields) {
+      const el = document.getElementById(`adm-model-${provider}-${k}`);
+      if (el) models[k] = el.value.trim();
+    }
+    try {
+      const r = await hwApi('/api/admin/providers', {
+        method: 'POST',
+        body: { provider, action: 'save_models', models }
+      });
+      this.meta = r.providers;
+      if (r.status && typeof hwServer === 'object') hwServer.providers = r.status;
+      if (typeof hwMarketing === 'object') hwMarketing.capabilities = null;
+      this.lastMsg[provider] = { ok: true, text: '모델 설정을 저장했습니다. 다음 생성 요청부터 바로 적용됩니다.' };
+      render();
+      toast(`${provider} 모델 설정을 저장했습니다.`);
+    } catch (err) {
+      this.lastMsg[provider] = { ok: false, text: err.message };
+      render();
+      toast(err.message);
+    }
+  },
+
   toggleShow(provider) {
     const inp = document.getElementById(`adm-key-${provider}`);
     if (!inp) return;
@@ -247,6 +274,34 @@ const hwAdminKeys = {
       const msg = this.lastMsg[provider];
       const busy = Boolean(this.testing[provider]);
       const draft = this.draftKeys[provider] || '';
+      const activeModels = hwServer?.providers?.[provider] || {};
+      const detected = Array.isArray(m.detectedModels) ? m.detectedModels : [];
+      const presets = provider === 'OpenAI'
+        ? {
+            textModel: ['gpt-4.1-mini', 'gpt-4.1', 'gpt-4o', 'gpt-4o-mini', 'o4-mini', 'gpt-5', ...detected],
+            imageModel: ['gpt-image-1.5', 'gpt-image-1', 'gpt-image-1-mini', ...detected.filter(d => /image/i.test(d))],
+            voiceModel: ['gpt-4o-mini-tts', 'tts-1-hd', 'tts-1', ...detected.filter(d => /tts/i.test(d))]
+          }
+        : {
+            textModel: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-3-flash-preview', ...detected.filter(d => /gemini/i.test(d))],
+            imageModel: ['imagen-4.0-generate-001', 'imagen-4.0-ultra-generate-001', 'gemini-2.5-flash-image', ...detected.filter(d => /imagen|image/i.test(d))],
+            videoModel: ['gemini-omni-1.2-flash', 'veo-2.0-generate-001', 'veo-3.0-generate-001', ...detected.filter(d => /veo|omni/i.test(d))],
+            voiceModel: ['gemini-2.5-flash', 'gemini-2.5-pro', ...detected.filter(d => /gemini/i.test(d))]
+          };
+      const roleLabels = provider === 'OpenAI'
+        ? [['textModel', '텍스트·기획'], ['imageModel', '이미지 생성'], ['voiceModel', '음성(TTS)']]
+        : [['textModel', '텍스트·기획'], ['imageModel', '이미지 생성'], ['videoModel', '영상 생성'], ['voiceModel', '음성/보조']];
+      const modelRows = roleLabels.map(([k, label]) => {
+        const curVal = m.models?.[k] || activeModels[k] || '';
+        const listId = `dl-${provider}-${k}`;
+        const opts = [...new Set(presets[k] || [])].filter(Boolean);
+        return `
+          <div style="display:flex;flex-direction:column;gap:4px">
+            <label style="font-size:11px;font-weight:700;color:#5d586e">${esc(label)}</label>
+            <input id="adm-model-${provider}-${k}" list="${listId}" value="${esc(curVal)}" placeholder="모델명 입력 또는 선택" style="border:1px solid #d5d0e3;border-radius:8px;padding:7px 10px;font-size:12.5px;background:#fff;width:100%">
+            <datalist id="${listId}">${opts.map(o => `<option value="${esc(o)}"></option>`).join('')}</datalist>
+          </div>`;
+      }).join('');
       return `
         <div style="border:1px solid #e6e2ef;border-radius:14px;padding:16px;background:#faf9fc;margin-top:12px">
           <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
@@ -267,6 +322,13 @@ const hwAdminKeys = {
             <button class="btn primary sm" type="button" onclick="hwAdminKeys.save('${provider}')">키 저장</button>
             <button class="btn sm" type="button" ${busy ? 'disabled' : ''} onclick="hwAdminKeys.test('${provider}')">${busy ? '확인 중...' : '연결 테스트'}</button>
             ${m.source === 'admin' ? `<button class="btn ghost sm" type="button" onclick="hwAdminKeys.clear('${provider}')">삭제</button>` : ''}
+          </div>
+          <div style="margin-top:12px;padding-top:12px;border-top:1px dashed #dfdae9">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
+              <span style="font-size:12px;font-weight:700;color:#3c3750">사용 모델 선택 (최신 모델 직접 입력·선택 가능)</span>
+              <button class="btn sm" type="button" onclick="hwAdminKeys.saveModels('${provider}')">모델 저장</button>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:8px">${modelRows}</div>
           </div>
           ${msg ? `<div class="mk-notice ${msg.ok ? '' : 'err'}" style="margin-top:10px;padding:8px 12px;font-size:12px">${esc(msg.text)}</div>` : ''}
         </div>`;
