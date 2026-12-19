@@ -39,22 +39,31 @@ const hwDetailStudio = {
           ${hwMarketing.renderCapBadges(hwMarketing.capabilities)}
         </div>
 
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px">
-          <button class="mk-card-new" style="min-height:148px;align-items:flex-start;text-align:left" onclick="hwDetailStudio.openMaterialsModal({ style: 'editorial', title: '에디토리얼' })">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px">
+          <button class="mk-card-new" style="min-height:142px;align-items:flex-start;text-align:left" onclick="hwDetailStudio.openMaterialsModal({ style: 'editorial', title: '에디토리얼' })">
             <div style="display:flex;align-items:center;gap:12px">
-              <span class="orb" style="width:42px;height:42px;font-size:20px;background:#23242c">+</span>
+              <span class="orb" style="width:42px;height:42px;font-size:20px;background:#2b2119">+</span>
               <div>
-                <strong style="font-size:16px;color:#1b1c22;display:block">에디토리얼 스타일로 만들기</strong>
-                <span style="font-size:12.5px;color:#5e5a6b">스토리·여백·대비 중심 세로형 상세페이지</span>
+                <strong style="font-size:15.5px;color:#1b1c22;display:block">기본 · 에디토리얼 스타일</strong>
+                <span style="font-size:12px;color:#5e5a6b">아이보리·에스프레소·골드 화보형</span>
               </div>
             </div>
           </button>
-          <button class="mk-card-new" style="min-height:148px;align-items:flex-start;text-align:left;background:linear-gradient(135deg,#fff8ea,#ffefc9);border-color:#ebd08e" onclick="hwDetailStudio.openMaterialsModal({ style: 'modern', title: '모던' })">
+          <button class="mk-card-new" style="min-height:142px;align-items:flex-start;text-align:left;background:linear-gradient(135deg,#eef5ff,#e0edff);border-color:#a5c4f8" onclick="hwDetailStudio.openMaterialsModal({ style: 'modern', title: '모던' })">
             <div style="display:flex;align-items:center;gap:12px">
-              <span class="orb" style="width:42px;height:42px;font-size:20px;background:#f29a1f">+</span>
+              <span class="orb" style="width:42px;height:42px;font-size:20px;background:#1d4ed8">+</span>
               <div>
-                <strong style="font-size:16px;color:#1b1c22;display:block">모던 스타일로 만들기</strong>
-                <span style="font-size:12.5px;color:#6c5c39">큰 제품 사진·볼드 타이포·스펙 카드 중심</span>
+                <strong style="font-size:15.5px;color:#0f172a;display:block">기본 · 모던 스타일</strong>
+                <span style="font-size:12px;color:#3b5170">네이비·아이스블루·신뢰 카탈로그형</span>
+              </div>
+            </div>
+          </button>
+          <button class="mk-card-new" style="min-height:142px;align-items:flex-start;text-align:left;background:linear-gradient(135deg,#faf5ff,#efe4ff);border-color:#c4a5f8" onclick="hwDetailStudio.openMaterialsModal({ style: 'reference', title: '참고 URL 디자인' })">
+            <div style="display:flex;align-items:center;gap:12px">
+              <span class="orb" style="width:42px;height:42px;font-size:20px;background:#6d5ce7">★</span>
+              <div>
+                <strong style="font-size:15.5px;color:#231942;display:block">참고 URL 디자인으로 만들기</strong>
+                <span style="font-size:12px;color:#574880">원하는 URL의 색상·폰트·섹션 구조를 그대로 적용</span>
               </div>
             </div>
           </button>
@@ -170,42 +179,58 @@ const hwDetailStudio = {
 
   openMaterialsModal(sample) {
     const esc = hwMarketing.esc;
-    const defaultStyle = sample?.style || 'editorial';
+    const isRefMode = sample?.style === 'reference';
+    const defaultStyle = isRefMode ? 'editorial' : (sample?.style || 'editorial');
     // Always start fresh when opening the creation modal (never leak previous URL import)
     hwMarketing.lastImport = null;
+    let analyzedDesign = null;
     const lastFilled = {};
     const html = `
       <div class="mk-dialog-head">
         <div>
-          <span class="eyebrow">DETAIL PAGE · 재료 입력</span>
-          <h3 style="margin:2px 0 0">${sample ? `${esc(sample.title)} 스타일로 만들기` : '새 상세페이지 만들기'}</h3>
+          <span class="eyebrow">DETAIL PAGE · 재료 및 디자인 설정</span>
+          <h3 style="margin:2px 0 0">${isRefMode ? '참고 URL 디자인으로 상세페이지 만들기' : (sample ? `${esc(sample.title)} 스타일로 만들기` : '새 상세페이지 만들기')}</h3>
         </div>
         <button class="icon-btn" data-mk-close>✕</button>
       </div>
       <div class="mk-dialog-body">
-        <div class="mk-form-grid">
-          <div class="mk-field">
-            <label>스타일</label>
-            <select id="dpStyle">
-              <option value="editorial" ${defaultStyle === 'editorial' ? 'selected' : ''}>에디토리얼 스타일</option>
-              <option value="modern" ${defaultStyle === 'modern' ? 'selected' : ''}>모던 스타일</option>
-            </select>
+        <div style="border:1.5px solid ${isRefMode ? '#6d5ce7' : '#e4dff2'};background:${isRefMode ? '#f7f4ff' : '#faf9fd'};border-radius:14px;padding:14px 16px;margin-bottom:14px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+            <strong style="font-size:13.5px;color:#2b224a">1. 디자인 기준 선택 (기본 디자인 또는 참고 URL 디자인)</strong>
+            <span class="mk-pill" style="background:#fff">참고 URL의 문구·사진은 복사하지 않고 디자인·구조만 추출</span>
           </div>
-          <div class="mk-field">
-            <label>분량 (장 수)</label>
-            <select id="dpLength">
-              <option value="10">짧게 (10장)</option>
-              <option value="20" selected>보통 (20장)</option>
-              <option value="30">길게 (30장)</option>
-            </select>
+          <div class="mk-form-grid" style="margin-bottom:10px">
+            <div class="mk-field" style="margin-bottom:0">
+              <label>기본 스타일</label>
+              <select id="dpStyle">
+                <option value="editorial" ${defaultStyle === 'editorial' ? 'selected' : ''}>기본 · 에디토리얼 (아이보리·에스프레소·골드)</option>
+                <option value="modern" ${defaultStyle === 'modern' ? 'selected' : ''}>기본 · 모던 (네이비·아이스블루·골드)</option>
+              </select>
+            </div>
+            <div class="mk-field" style="margin-bottom:0">
+              <label>분량 (장 수 · 참고 URL 분석 시 참고 구조에 자동 맞춤)</label>
+              <select id="dpLength">
+                <option value="10">짧게 (10장)</option>
+                <option value="20" selected>보통 (20장)</option>
+                <option value="30">길게 (30장)</option>
+              </select>
+            </div>
           </div>
+          <div class="mk-field" style="margin-bottom:0">
+            <label>참고 디자인 URL (선택 · 예: https://sono-partners.com/products/happy450-mili-new)</label>
+            <div style="display:flex;gap:8px">
+              <input id="dpRefDesignUrl" type="url" placeholder="따라 만들고 싶은 상세페이지 주소를 넣고 [디자인 분석]을 누르세요">
+              <button class="btn primary" type="button" id="dpAnalyzeDesignBtn">디자인 분석</button>
+            </div>
+          </div>
+          <div id="dpDesignPreviewBox" style="margin-top:10px"></div>
         </div>
 
         <div class="mk-field">
-          <label>판매 페이지 링크로 자동 채우기 (선택 · 실패해도 입력 내용은 유지됩니다)</label>
+          <label>2. 내 상품 판매 페이지 URL (선택 · 상품명·특징·가격 정보만 추출)</label>
           <div style="display:flex;gap:8px">
             <input id="dpUrl" type="url" placeholder="https://..." value="${esc(hwMarketing.lastImport?.normalizedUrl || '')}">
-            <button class="btn" type="button" id="dpImportBtn">불러오기</button>
+            <button class="btn" type="button" id="dpImportBtn">상품 불러오기</button>
           </div>
         </div>
         <div id="dpImportResult">${hwMarketing.renderImportSummary(hwMarketing.lastImport)}</div>
@@ -259,6 +284,43 @@ const hwDetailStudio = {
 
     hwMarketing.openModal(html, {
       onMount: (el) => {
+        el.querySelector('#dpAnalyzeDesignBtn')?.addEventListener('click', async () => {
+          const btn = el.querySelector('#dpAnalyzeDesignBtn');
+          const refUrl = el.querySelector('#dpRefDesignUrl').value.trim();
+          const box = el.querySelector('#dpDesignPreviewBox');
+          if (!refUrl) { toast('참고 디자인 URL을 입력해 주세요.'); return; }
+          btn.disabled = true;
+          btn.textContent = '분석 중...';
+          try {
+            const r = await hwMarketing.api('/analyze-design', {
+              method: 'POST',
+              body: { url: refUrl }
+            });
+            analyzedDesign = r.designProfile;
+            if (analyzedDesign?.baseStyle) {
+              el.querySelector('#dpStyle').value = analyzedDesign.baseStyle;
+            }
+            const pal = analyzedDesign?.palette || {};
+            const swatches = [['배경', pal.bg], ['교차', pal.bg2], ['다크', pal.invBg], ['강조', pal.acc], ['딥', pal.deepBg]]
+              .filter(([, c]) => c)
+              .map(([lbl, c]) => `<span style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:#fff;border:1px solid #e2deec;font-size:11.5px"><i style="width:12px;height:12px;border-radius:50%;background:${esc(c)};border:1px solid rgba(0,0,0,.15);display:inline-block"></i>${lbl} <code>${esc(c)}</code></span>`).join('');
+            const bp = (analyzedDesign?.sectionBlueprint || []).map(b => b.toUpperCase()).join(' → ');
+            box.innerHTML = `
+              <div class="mk-notice" style="background:#fff;border-color:#cbbdf5">
+                <div style="font-weight:800;color:#2b224a;margin-bottom:6px">✓ 참고 디자인 DNA 추출 완료: ${esc(analyzedDesign.summary || '')}</div>
+                <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">${swatches}</div>
+                <div style="font-size:11.5px;color:#5a556a"><b>감지된 섹션 구조 (${(analyzedDesign.sectionBlueprint || []).length}장):</b> ${esc(bp)}</div>
+              </div>`;
+            toast('참고 URL의 디자인과 섹션 구조를 분석했습니다!');
+          } catch (err) {
+            analyzedDesign = null;
+            box.innerHTML = `<div class="mk-notice err">디자인 분석 실패: ${esc(err.message)}</div>`;
+          } finally {
+            btn.disabled = false;
+            btn.textContent = '디자인 분석';
+          }
+        });
+
         el.querySelector('#dpImportBtn')?.addEventListener('click', async () => {
           const btn = el.querySelector('#dpImportBtn');
           const url = el.querySelector('#dpUrl').value.trim();
@@ -306,8 +368,14 @@ const hwDetailStudio = {
                 kind: 'detail',
                 title: name,
                 selectedRecipeId: sample?.id || null,
-                style,
-                settings: { lengthCount, accentColor: sample?.accentColor },
+                style: analyzedDesign?.baseStyle || style,
+                settings: {
+                  lengthCount: analyzedDesign?.sectionBlueprint?.length || lengthCount,
+                  accentColor: analyzedDesign?.palette?.acc || sample?.accentColor,
+                  designProfile: analyzedDesign || null,
+                  useReferenceDesign: Boolean(analyzedDesign),
+                  referenceDesignUrl: analyzedDesign?.sourceUrl || null
+                },
                 productFields: {
                   productName: name,
                   description: features[0] || '',
@@ -367,7 +435,7 @@ const hwDetailStudio = {
       const saveQuiet = async () => {
         const saved = await hwMarketing.api(`/projects/${pidEnc}`, {
           method: 'PATCH',
-          body: { expectedVersion: project.headVersion, style: project.style, nodes: project.nodes }
+          body: { expectedVersion: project.headVersion, style: project.style, settings: project.settings, nodes: project.nodes }
         });
         Object.assign(project, saved.project);
       };
@@ -494,8 +562,9 @@ const hwDetailStudio = {
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
             <strong>${hwMarketing.esc(project.title)}</strong>
             <select id="dpStyleSwitch" style="border:1px solid #d5d0e3;border-radius:8px;padding:4px 8px;font-size:12px;font-weight:700">
-              <option value="editorial" ${project.style !== 'modern' ? 'selected' : ''}>에디토리얼 (아이보리·에스프레소·골드)</option>
-              <option value="modern" ${project.style === 'modern' ? 'selected' : ''}>모던 (네이비·아이스블루·골드)</option>
+              ${project.settings?.designProfile ? `<option value="reference" ${project.settings?.useReferenceDesign !== false ? 'selected' : ''}>★ 참고 URL 디자인 적용</option>` : ''}
+              <option value="editorial" ${(!project.settings?.designProfile || project.settings?.useReferenceDesign === false) && project.style !== 'modern' ? 'selected' : ''}>기본 · 에디토리얼 (아이보리·에스프레소·골드)</option>
+              <option value="modern" ${(!project.settings?.designProfile || project.settings?.useReferenceDesign === false) && project.style === 'modern' ? 'selected' : ''}>기본 · 모던 (네이비·아이스블루·골드)</option>
             </select>
             <select id="dpImgProvider" style="border:1px solid #d5d0e3;border-radius:8px;padding:4px 8px;font-size:12px;font-weight:700">
               <option value="Google" selected>사진: Google Nano Banana 3</option>
@@ -540,12 +609,19 @@ const hwDetailStudio = {
           el.querySelectorAll('[data-mk-close]').forEach(b => b.addEventListener('click', () => window.removeEventListener('message', onMsg)));
 
           el.querySelector('#dpStyleSwitch')?.addEventListener('change', async (e) => {
-            project.style = e.target.value;
+            const v = e.target.value;
+            if (v === 'reference') {
+              project.settings.useReferenceDesign = true;
+              project.style = project.settings?.designProfile?.baseStyle || 'editorial';
+            } else {
+              project.settings.useReferenceDesign = false;
+              project.style = v;
+            }
             try {
               await saveQuiet();
               await this.ensureLoaded(true);
               reloadIframe(el);
-              toast(`${project.style === 'modern' ? '모던' : '에디토리얼'} 디자인으로 전환했습니다.`);
+              toast(`${v === 'reference' ? '참고 URL 디자인' : (v === 'modern' ? '기본 모던' : '기본 에디토리얼')}으로 전환했습니다.`);
             } catch (err) { toast(err.message); }
           });
 

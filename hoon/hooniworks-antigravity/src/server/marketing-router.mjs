@@ -18,6 +18,7 @@ import {
   filterTemplates
 } from './marketing-data.mjs';
 import { importProductFromSource } from './product-importer.mjs';
+import { analyzeReferenceDesign } from './design-analyzer.mjs';
 import {
   detectFfmpeg,
   buildDetailPageHtml,
@@ -40,8 +41,8 @@ function ensureMarketingStore(db) {
   return m;
 }
 
-function buildDefaultDetailNodes(sample, lengthCount = 10, productFields = {}, brandName = '') {
-  const style = sample?.style || 'editorial';
+function buildDefaultDetailNodes(sample, lengthCount = 10, productFields = {}, brandName = '', designProfile = null) {
+  const style = designProfile?.baseStyle || sample?.style || 'editorial';
   const name = productFields.productName || brandName || '상품명';
   const desc = productFields.description || '상품 특징을 입력하면 AI가 상세페이지 문구를 구성합니다.';
   const features = Array.isArray(productFields.features) && productFields.features.length
@@ -79,20 +80,41 @@ function buildDefaultDetailNodes(sample, lengthCount = 10, productFields = {}, b
     { type: 'cta', label: brandName || 'START TODAY', title: `${cleanTitle},`, emphasis: '오늘 바로 시작해 보세요', body: priceText ? `안내 조건: ${priceText}` : '세부 혜택과 조건을 지금 바로 확인해 보세요.', chips, ctaText: productFields.ctaText || '지금 상담 신청하기', imageUrl: heroImg }
   ];
 
-  // Expand or slice to match requested length (10, 20, 30) keeping hero first and cta last
-  const target = Math.max(4, Math.min(30, Number(lengthCount) || 10));
-  const middle = baseSequence.slice(1, -1);
-  const picked = [];
-  for (let i = 0; i < target - 2; i++) {
-    const base = middle[i % middle.length];
-    const dup = Math.floor(i / middle.length);
-    picked.push({
-      ...base,
-      title: dup > 0 ? `${base.title} (${dup + 1})` : base.title,
-      label: dup > 0 ? `${base.label} ${dup + 1}` : base.label
+  // Follow reference URL's section blueprint when provided, otherwise expand/slice default sequence
+  let all;
+  if (Array.isArray(designProfile?.sectionBlueprint) && designProfile.sectionBlueprint.length >= 4) {
+    const byType = {};
+    for (const s of baseSequence) {
+      if (!byType[s.type]) byType[s.type] = [];
+      byType[s.type].push(s);
+    }
+    const usedCounts = {};
+    all = designProfile.sectionBlueprint.map((t, idx) => {
+      const pool = byType[t] || byType.point;
+      const c = usedCounts[t] || 0;
+      usedCounts[t] = c + 1;
+      const base = pool[c % pool.length];
+      return {
+        ...base,
+        type: t,
+        label: c > 0 ? `${base.label} ${c + 1}` : base.label
+      };
     });
+  } else {
+    const target = Math.max(4, Math.min(30, Number(lengthCount) || 10));
+    const middle = baseSequence.slice(1, -1);
+    const picked = [];
+    for (let i = 0; i < target - 2; i++) {
+      const base = middle[i % middle.length];
+      const dup = Math.floor(i / middle.length);
+      picked.push({
+        ...base,
+        title: dup > 0 ? `${base.title} (${dup + 1})` : base.title,
+        label: dup > 0 ? `${base.label} ${dup + 1}` : base.label
+      });
+    }
+    all = [baseSequence[0], ...picked, baseSequence[baseSequence.length - 1]];
   }
-  const all = [baseSequence[0], ...picked, baseSequence[baseSequence.length - 1]];
   return all.map((s, idx) => ({
     nodeId: `sec-${String(idx + 1).padStart(3, '0')}`,
     type: s.type,
@@ -309,6 +331,17 @@ export async function handleMarketingRequest({ req, res, method, subPath, urlObj
     return true;
   }
 
+  // 4-b. POST /analyze-design (Reference URL Design DNA analyzer)
+  if (method === 'POST' && subPath === '/marketing/analyze-design') {
+    requireWorkspaceAccess(db, userId, workspaceId, 'editor');
+    const body = await readBody(req);
+    const url = String(body.url || '').trim();
+    if (!url) throw new HttpError(400, '참고 디자인 URL을 입력해 주세요.', 'EMPTY_REFERENCE_URL');
+    const result = await analyzeReferenceDesign(url);
+    sendJson(res, 200, result);
+    return true;
+  }
+
   // 5. GET /imports/:id
   const impGetMatch = subPath.match(/^\/marketing\/imports\/([^/]+)$/);
   if (method === 'GET' && impGetMatch) {
@@ -369,13 +402,14 @@ export async function handleMarketingRequest({ req, res, method, subPath, urlObj
         ? DETAIL_SAMPLES.find(s => s.id === body.selectedRecipeId) || null
         : VIDEO_SAMPLES.find(s => s.id === body.selectedRecipeId) || null;
       const productFields = body.productFields || {};
-      const style = kind === 'detail' ? (body.style || sample?.style || 'editorial') : undefined;
-      const lengthCount = kind === 'detail' ? Number(body.settings?.lengthCount || 10) : undefined;
+      const designProfile = body.settings?.designProfile || null;
+      const style = kind === 'detail' ? (body.style || designProfile?.baseStyle || sample?.style || 'editorial') : undefined;
+      const lengthCount = kind === 'detail' ? Number(body.settings?.lengthCount || designProfile?.sectionBlueprint?.length || 10) : undefined;
       const durationSec = kind === 'video' ? Number(body.settings?.durationSec || sample?.durationSec || 20) : undefined;
       const aspectRatio = kind === 'video' ? (body.settings?.aspectRatio || sample?.aspectRatio || '9:16') : undefined;
 
       const nodes = kind === 'detail'
-        ? buildDefaultDetailNodes(sample, lengthCount, productFields, ws.brand?.name || '')
+        ? buildDefaultDetailNodes(sample, lengthCount, productFields, ws.brand?.name || '', designProfile)
         : buildDefaultVideoCuts(durationSec, ws.brand?.name || '', productFields.usp || '', body.settings?.speechMode || '내레이션만');
 
       const project = {
@@ -489,6 +523,7 @@ export async function handleMarketingRequest({ req, res, method, subPath, urlObj
       brandName: ws.brand?.name || '',
       style: project.style || 'editorial',
       accentColor: project.settings?.accentColor,
+      designProfile: project.settings?.useReferenceDesign === false ? null : (project.settings?.designProfile || null),
       nodes: project.nodes,
       ctaText: project.productFields?.ctaText || ws.brand?.cta || '지금 상담 신청하기',
       ctaUrl: project.productFields?.ctaUrl || '#cta',
@@ -575,13 +610,16 @@ export async function handleMarketingRequest({ req, res, method, subPath, urlObj
         if (!hasOpenAi && !hasGoogle) {
           throw new HttpError(400, '실제 AI 기획안 생성을 위해 OPENAI_API_KEY 또는 GOOGLE_API_KEY 환경변수가 필요합니다.', 'MISSING_API_KEY');
         }
+        const refBp = project.settings?.designProfile?.sectionBlueprint;
+        const bpHint = Array.isArray(refBp) && refBp.length >= 4
+          ? `\n- 참고 URL에서 추출한 섹션 순서를 그대로 따라 ${refBp.length}개 섹션을 구성하세요: ${refBp.join(' → ')}`
+          : `\n- 섹션 구성을 단조롭지 않게 배치하세요: hero → intro → problem(rows 3개) → story(50:50 분할) → summary(rows 4개, key에 "120겹"/"9종"/"1:1"/"100%" 같은 임팩트 수치) → point(metric에 큰 수치, chips에 2~6자 뱃지) → howto(STEP 01~03 타임라인 rows) → comparison(일반 vs 우리 비교 rows) → detail → faq(rows 3개) → spec(rows 4~6개) → cta.`;
         const sysPrompt = action === 'compare3'
           ? '선택한 상세페이지 스타일을 유지하면서 3가지 다른 설득 흐름(제품 중심, 문제 중심, 전환 중심)을 JSON으로 반환하세요: {"plans":[{"angle":"","hook":"","summary":"","orderedTitles":["..."],"cta":""}]}'
-          : `당신은 빠나나AI 에디토리얼/모던 급의 대한민국 최상위 커머스 상세페이지 디렉터입니다. 스타일은 "${project.style}"이고 총 ${project.settings?.lengthCount || project.nodes.length}장입니다.
+          : `당신은 빠나나AI 에디토리얼/모던 급의 대한민국 최상위 커머스 상세페이지 디렉터입니다. 스타일은 "${project.style}"이고 총 ${refBp?.length || project.settings?.lengthCount || project.nodes.length}장입니다.
 규칙:
 - 반드시 두 줄 대비 헤드라인을 만드세요: "title"은 감성/상황 도입 1줄(Light 300), "emphasis"는 핵심 결론 1줄(Black 900 강조). (예: title="커피만 파는 카페,", emphasis="한 자리로 매출이 달라집니다")
-- "을(를)", "이(가)" 같은 기계식 조사 절대 금지. 실제 브랜드 화보처럼 매끄럽고 설득력 있는 한국어로 작성하세요.
-- 섹션 구성을 단조롭지 않게 배치하세요: hero → intro → problem(rows 3개) → story(50:50 분할) → summary(rows 4개, key에 "120겹"/"9종"/"1:1"/"100%" 같은 임팩트 수치) → point(metric에 큰 수치, chips에 2~6자 뱃지) → howto(STEP 01~03 타임라인 rows) → comparison(일반 vs 우리 비교 rows) → detail → faq(rows 3개) → spec(rows 4~6개) → cta.
+- "을(를)", "이(가)" 같은 기계식 조사 절대 금지. 실제 브랜드 화보처럼 매끄럽고 설득력 있는 한국어로 작성하세요.${bpHint}
 - chips는 반드시 2~6자 명사형 뱃지(예: "120겹", "필링 9종", "1:1 교육"). 절대 문장을 자르지 마세요.
 - 근거 없는 가격·후기·실적은 지어내지 마세요.
 - 각 사진 섹션(hero, story, point, detail, scene, cta)에는 반드시 영문 "imagePrompt"를 작성하세요: ${project.style === 'editorial' ? 'warm sunlit Korean magazine editorial lifestyle photography, ivory/cream/warm wood tones, shallow depth of field, NO text, NO typography, NO watermark, NO logos' : 'crisp high-end modern commercial photography, clean navy/white studio lighting, sharp product silhouette, NO text, NO typography, NO watermark, NO logos'}.
@@ -859,6 +897,7 @@ JSON 형식: {"sections":[{"type":"hero|intro|problem|story|summary|point|detail
         brandName: ws.brand?.name || '',
         style: project.style || 'editorial',
         accentColor: project.settings?.accentColor,
+        designProfile: project.settings?.useReferenceDesign === false ? null : (project.settings?.designProfile || null),
         nodes: project.nodes,
         ctaText: project.productFields?.ctaText || ws.brand?.cta || '지금 확인하기',
         ctaUrl: project.productFields?.ctaUrl || '#cta',
@@ -887,6 +926,7 @@ JSON 형식: {"sections":[{"type":"hero|intro|problem|story|summary|point|detail
         brandName: ws.brand?.name || '',
         style: project.style || 'editorial',
         accentColor: project.settings?.accentColor,
+        designProfile: project.settings?.useReferenceDesign === false ? null : (project.settings?.designProfile || null),
         nodes: project.nodes,
         ctaText: project.productFields?.ctaText || ws.brand?.cta || '지금 확인하기',
         ctaUrl: project.productFields?.ctaUrl || '#cta'
