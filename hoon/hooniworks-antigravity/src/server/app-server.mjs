@@ -27,6 +27,7 @@ import {
 import { db as defaultDb } from './db.mjs';
 import { getAdapter, buildThreeConcepts, PROVIDER_ADAPTERS } from './providers.mjs';
 import { buildContentLayers, synthesizeMp4File, renderLayeredCardSvg } from './media-worker.mjs';
+import { handleMarketingRequest } from './marketing-router.mjs';
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -384,6 +385,16 @@ async function handleApiRequest(req, res, urlObj, pathname, db) {
 
   const workspaceId = wsMatch[1];
   const subPath = wsMatch[2] || '';
+
+  // Delegate AI Marketing Suite (/api/workspaces/:workspaceId/marketing/*)
+  if (subPath.startsWith('/marketing/')) {
+    const handled = await handleMarketingRequest({
+      req, res, method, subPath, urlObj, db, userId, workspaceId,
+      readBody: readRequestBody,
+      sendJson
+    });
+    if (handled) return;
+  }
 
   // GET /api/workspaces/:workspaceId
   if (method === 'GET' && subPath === '') {

@@ -1,0 +1,364 @@
+[
+  {
+    "id": "P01",
+    "name": "매장 고민 해결",
+    "audience": "카페 사장",
+    "visual": "빈 진열대와 완성 접시를 같은 자리에서",
+    "cta": "도입 가능 지역 확인",
+    "styles": [
+      "modern",
+      "editorial"
+    ],
+    "sequence": [
+      "hero",
+      "problem",
+      "solution",
+      "scene",
+      "point",
+      "detail",
+      "process",
+      "faq",
+      "proof",
+      "cta"
+    ],
+    "expandWith": [
+      "choices",
+      "howto",
+      "tips",
+      "policy"
+    ],
+    "requires": []
+  },
+  {
+    "id": "P02",
+    "name": "메뉴의 한입",
+    "audience": "식품 구매자",
+    "visual": "전체 실루엣에서 실제 단면으로",
+    "cta": "메뉴 살펴보기",
+    "styles": [
+      "modern",
+      "editorial"
+    ],
+    "sequence": [
+      "hero",
+      "detail",
+      "scene",
+      "summary",
+      "point",
+      "choices",
+      "howto",
+      "spec",
+      "faq",
+      "cta"
+    ],
+    "expandWith": [
+      "story",
+      "tips",
+      "policy",
+      "comparison"
+    ],
+    "requires": []
+  },
+  {
+    "id": "P03",
+    "name": "도입 절차 가이드",
+    "audience": "샵인샵 검토 사업자",
+    "visual": "카운터 평면과 실제 장비 사진",
+    "cta": "우리 매장 도입 상담",
+    "styles": [
+      "modern",
+      "editorial"
+    ],
+    "sequence": [
+      "hero",
+      "process",
+      "spec",
+      "choices",
+      "howto",
+      "scene",
+      "proof",
+      "policy",
+      "faq",
+      "cta"
+    ],
+    "expandWith": [
+      "detail",
+      "tips",
+      "comparison",
+      "price"
+    ],
+    "requires": []
+  },
+  {
+    "id": "P04",
+    "name": "월 비용 비교",
+    "audience": "창호 교체 고객",
+    "visual": "창가 실경과 월 납입 조건 카드",
+    "cta": "견적 상담",
+    "styles": [
+      "modern",
+      "editorial"
+    ],
+    "sequence": [
+      "hero",
+      "problem",
+      "choices",
+      "price",
+      "comparison",
+      "policy",
+      "process",
+      "proof",
+      "faq",
+      "cta"
+    ],
+    "expandWith": [
+      "spec",
+      "scene",
+      "detail",
+      "tips"
+    ],
+    "requires": []
+  },
+  {
+    "id": "P05",
+    "name": "현장 기록",
+    "audience": "시공 의뢰인",
+    "visual": "같은 방향에서 찍은 승인된 현장 사진",
+    "cta": "시공 가능 일정 상담",
+    "styles": [
+      "modern",
+      "editorial"
+    ],
+    "sequence": [
+      "hero",
+      "scene",
+      "proof",
+      "process",
+      "detail",
+      "comparison",
+      "spec",
+      "policy",
+      "faq",
+      "cta"
+    ],
+    "expandWith": [
+      "story",
+      "tips",
+      "choices",
+      "howto"
+    ],
+    "requires": []
+  },
+  {
+    "id": "P06",
+    "name": "가족의 하루",
+    "audience": "돌봄 서비스를 알아보는 가족",
+    "visual": "아침부터 저녁까지 생활 동선",
+    "cta": "이용 방법 상담",
+    "styles": [
+      "modern",
+      "editorial"
+    ],
+    "sequence": [
+      "hero",
+      "story",
+      "scene",
+      "problem",
+      "solution",
+      "howto",
+      "process",
+      "policy",
+      "faq",
+      "cta"
+    ],
+    "expandWith": [
+      "choices",
+      "spec",
+      "proof",
+      "tips"
+    ],
+    "requires": []
+  },
+  {
+    "id": "P07",
+    "name": "선택형 패키지",
+    "audience": "가전·멤버십 검토자",
+    "visual": "구성품 위에서 내려다본 사진과 선택표",
+    "cta": "내게 맞는 구성 문의",
+    "styles": [
+      "modern",
+      "editorial"
+    ],
+    "sequence": [
+      "hero",
+      "choices",
+      "comparison",
+      "spec",
+      "price",
+      "policy",
+      "scene",
+      "process",
+      "faq",
+      "cta"
+    ],
+    "expandWith": [
+      "proof",
+      "detail",
+      "tips",
+      "howto"
+    ],
+    "requires": []
+  },
+  {
+    "id": "P08",
+    "name": "처음 배우는 사람",
+    "audience": "강의 수강 희망자",
+    "visual": "실습 장면과 수업 목차",
+    "cta": "커리큘럼 확인",
+    "styles": [
+      "modern",
+      "editorial"
+    ],
+    "sequence": [
+      "hero",
+      "problem",
+      "summary",
+      "process",
+      "scene",
+      "howto",
+      "proof",
+      "choices",
+      "faq",
+      "cta"
+    ],
+    "expandWith": [
+      "story",
+      "detail",
+      "policy",
+      "price"
+    ],
+    "requires": []
+  },
+  {
+    "id": "P09",
+    "name": "사용법 시연",
+    "audience": "생활용품 구매자",
+    "visual": "손동작의 전후와 세부 부품",
+    "cta": "옵션 선택",
+    "styles": [
+      "modern",
+      "editorial"
+    ],
+    "sequence": [
+      "hero",
+      "howto",
+      "detail",
+      "solution",
+      "point",
+      "tips",
+      "comparison",
+      "spec",
+      "policy",
+      "cta"
+    ],
+    "expandWith": [
+      "scene",
+      "faq",
+      "choices",
+      "proof"
+    ],
+    "requires": []
+  },
+  {
+    "id": "P10",
+    "name": "생산자 이야기",
+    "audience": "선물 구매자",
+    "visual": "작업실·재료·완성 포장의 세 장면",
+    "cta": "선물 구성 고르기",
+    "styles": [
+      "modern",
+      "editorial"
+    ],
+    "sequence": [
+      "hero",
+      "story",
+      "detail",
+      "proof",
+      "scene",
+      "choices",
+      "spec",
+      "tips",
+      "policy",
+      "cta"
+    ],
+    "expandWith": [
+      "howto",
+      "faq",
+      "comparison",
+      "price"
+    ],
+    "requires": []
+  },
+  {
+    "id": "P11",
+    "name": "질문에서 시작",
+    "audience": "바쁜 상담 고객",
+    "visual": "큰 질문과 답, 근거 사진을 번갈아",
+    "cta": "상담 예약",
+    "styles": [
+      "modern",
+      "editorial"
+    ],
+    "sequence": [
+      "hero",
+      "faq",
+      "problem",
+      "solution",
+      "proof",
+      "price",
+      "policy",
+      "process",
+      "tips",
+      "cta"
+    ],
+    "expandWith": [
+      "scene",
+      "choices",
+      "spec",
+      "detail"
+    ],
+    "requires": []
+  },
+  {
+    "id": "P12",
+    "name": "실제 경험 중심",
+    "audience": "재구매를 고민하는 고객",
+    "visual": "허용된 후기 사진과 실제 사용 환경",
+    "cta": "상품 자세히 보기",
+    "styles": [
+      "modern",
+      "editorial"
+    ],
+    "sequence": [
+      "hero",
+      "review",
+      "scene",
+      "detail",
+      "proof",
+      "summary",
+      "point",
+      "spec",
+      "policy",
+      "cta"
+    ],
+    "expandWith": [
+      "howto",
+      "tips",
+      "faq",
+      "choices"
+    ],
+    "requires": [
+      "approvedReview"
+    ]
+  }
+]

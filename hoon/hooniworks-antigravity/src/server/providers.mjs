@@ -1,7 +1,57 @@
 import { getProviderConnectionStatus, getApiKey } from './config.mjs';
 import { makeId, HttpError } from './security.mjs';
 
-// Real Image Generation Provider Client (OpenAI DALL-E & Google Imagen)
+// Runtime health tracker (never fabricates liveVerified — only updated after real HTTP 200 responses)
+const runtimeProviderHealth = {
+  OpenAI: { lastSuccessAt: null, lastModel: null, lastError: null },
+  Google: { lastSuccessAt: null, lastModel: null, lastError: null }
+};
+
+export function getProviderCapabilities() {
+  const status = getProviderConnectionStatus();
+  return {
+    OpenAI: {
+      ...status.OpenAI,
+      liveVerified: Boolean(runtimeProviderHealth.OpenAI.lastSuccessAt),
+      lastSuccessAt: runtimeProviderHealth.OpenAI.lastSuccessAt,
+      lastModel: runtimeProviderHealth.OpenAI.lastModel,
+      lastError: runtimeProviderHealth.OpenAI.lastError,
+      capabilities: ['structured_json', 'vision_ocr', 'image_gen', 'tts_korean']
+    },
+    Google: {
+      ...status.Google,
+      liveVerified: Boolean(runtimeProviderHealth.Google.lastSuccessAt),
+      lastSuccessAt: runtimeProviderHealth.Google.lastSuccessAt,
+      lastModel: runtimeProviderHealth.Google.lastModel,
+      lastError: runtimeProviderHealth.Google.lastError,
+      capabilities: ['structured_json', 'vision_ocr', 'image_gen', 'video_gen']
+    },
+    checkedAt: new Date().toISOString()
+  };
+}
+
+function mapOpenAiImageSize(aspectRatio = '1:1') {
+  if (aspectRatio === '9:16' || aspectRatio === '3:4' || aspectRatio === '4:5') return '1024x1536';
+  if (aspectRatio === '16:9' || aspectRatio === '21:9' || aspectRatio === '4:3') return '1536x1024';
+  return '1024x1024';
+}
+
+function mapGoogleAspectRatio(aspectRatio = '1:1') {
+  const map = { '1:1': '1:1', '3:4': '3:4', '4:5': '3:4', '9:16': '9:16', '4:3': '4:3', '16:9': '16:9', '21:9': '16:9' };
+  return map[aspectRatio] || '1:1';
+}
+
+export function applyPronunciationDict(text = '', pronunciationDict = {}) {
+  let out = String(text || '');
+  const entries = Object.entries(pronunciationDict || {}).sort((a, b) => b[0].length - a[0].length);
+  for (const [term, reading] of entries) {
+    if (!term || !reading) continue;
+    out = out.split(term).join(String(reading));
+  }
+  return out;
+}
+
+// Real Image Generation Provider Client (OpenAI gpt-image-1.5 & Google Imagen 4 / Gemini Image)
 export async function generateLiveImage({
   provider = 'OpenAI',
   prompt = '',
@@ -9,35 +59,38 @@ export async function generateLiveImage({
   category = '',
   topic = '',
   aspectRatio = '1:1',
-  styleVariant = 'hero-spotlight'
+  styleVariant = 'hero-spotlight',
+  modelOverride = null
 }) {
   const openaiKey = getApiKey('OpenAI');
   const googleKey = getApiKey('Google');
+  const status = getProviderConnectionStatus();
 
   const finalPrompt = prompt || [
     `Professional commercial photography backdrop for brand "${brandName || 'HooniWorks'}" (${category || 'General'}).`,
     `Subject/Theme: ${topic || 'Product marketing and brand story'}.`,
     `Aesthetic: Modern clean high-end commercial advertising style, sophisticated studio lighting, elegant atmosphere.`,
-    `Clean empty space in center-bottom suitable for product overlay. No text, no watermark, photorealistic 8k.`
+    `Clean empty space suitable for product overlay. No text, no watermark, no logos, photorealistic.`
   ].join(' ');
 
   if (provider === 'OpenAI' || (!googleKey && openaiKey)) {
     if (!openaiKey) {
       throw new HttpError(400, 'OPENAI_API_KEY 환경변수가 설정되지 않았습니다.', 'MISSING_API_KEY');
     }
+    const model = modelOverride || status.OpenAI.imageModel || 'gpt-image-1.5';
+    const body = {
+      model,
+      prompt: finalPrompt,
+      n: 1,
+      size: mapOpenAiImageSize(aspectRatio)
+    };
     const resp = await fetch('https://api.openai.com/v1/images/generations', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${openaiKey}`
       },
-      body: JSON.stringify({
-        model: 'dall-e-3',
-        prompt: finalPrompt,
-        n: 1,
-        size: '1024x1024',
-        response_format: 'b64_json'
-      })
+      body: JSON.stringify(body)
     });
 
     if (!resp.ok) {
@@ -47,25 +100,33 @@ export async function generateLiveImage({
         const j = JSON.parse(errText);
         msg = j.error?.message || errText;
       } catch {}
-      throw new HttpError(resp.status === 401 ? 401 : 502, `OpenAI 이미지 생성 오류 (${resp.status}): ${msg}`, 'UPSTREAM_API_ERROR');
+      runtimeProviderHealth.OpenAI.lastError = msg;
+      throw new HttpError(resp.status === 401 ? 401 : resp.status === 429 ? 429 : 502, `OpenAI 이미지 생성 오류 (${resp.status}): ${msg}`, 'UPSTREAM_API_ERROR');
     }
 
     const json = await resp.json();
     const item = json.data?.[0];
+    runtimeProviderHealth.OpenAI.lastSuccessAt = new Date().toISOString();
+    runtimeProviderHealth.OpenAI.lastModel = model;
+    runtimeProviderHealth.OpenAI.lastError = null;
     if (item?.b64_json) {
       return {
         imageUrl: `data:image/png;base64,${item.b64_json}`,
         revisedPrompt: item.revised_prompt || finalPrompt,
-        model: 'dall-e-3',
-        provider: 'OpenAI'
+        model,
+        provider: 'OpenAI',
+        usage: json.usage || null,
+        providerMode: 'live'
       };
     }
     if (item?.url) {
       return {
         imageUrl: item.url,
         revisedPrompt: item.revised_prompt || finalPrompt,
-        model: 'dall-e-3',
-        provider: 'OpenAI'
+        model,
+        provider: 'OpenAI',
+        usage: json.usage || null,
+        providerMode: 'live'
       };
     }
     throw new HttpError(502, 'OpenAI로부터 이미지 데이터를 수신하지 못했습니다.', 'UPSTREAM_NO_IMAGE');
@@ -75,14 +136,19 @@ export async function generateLiveImage({
     if (!googleKey) {
       throw new HttpError(400, 'GOOGLE_API_KEY 환경변수가 설정되지 않았습니다.', 'MISSING_API_KEY');
     }
-    return await generateGoogleImagen({ apiKey: googleKey, prompt: finalPrompt, aspectRatio });
+    return await generateGoogleImagen({
+      apiKey: googleKey,
+      prompt: finalPrompt,
+      aspectRatio,
+      model: modelOverride || status.Google.imageModel || 'imagen-4.0-generate-001'
+    });
   }
 
   throw new HttpError(400, '등록된 AI 이미지 생성 API 키(OPENAI_API_KEY 또는 GOOGLE_API_KEY)가 없습니다.', 'MISSING_API_KEY');
 }
 
-async function generateGoogleImagen({ apiKey, prompt, aspectRatio = '1:1' }) {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key=${encodeURIComponent(apiKey)}`;
+async function generateGoogleImagen({ apiKey, prompt, aspectRatio = '1:1', model = 'imagen-4.0-generate-001' }) {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:predict?key=${encodeURIComponent(apiKey)}`;
   const resp = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -90,7 +156,7 @@ async function generateGoogleImagen({ apiKey, prompt, aspectRatio = '1:1' }) {
       instances: [{ prompt }],
       parameters: {
         sampleCount: 1,
-        aspectRatio: aspectRatio === '4:5' ? '3:4' : aspectRatio === '9:16' ? '9:16' : '1:1',
+        aspectRatio: mapGoogleAspectRatio(aspectRatio),
         outputMimeType: 'image/png'
       }
     })
@@ -103,7 +169,37 @@ async function generateGoogleImagen({ apiKey, prompt, aspectRatio = '1:1' }) {
       const j = JSON.parse(errText);
       msg = j.error?.message || errText;
     } catch {}
-    throw new HttpError(resp.status === 401 ? 401 : 502, `Google Imagen 이미지 생성 오류 (${resp.status}): ${msg}`, 'UPSTREAM_API_ERROR');
+    // Fallback to Gemini native image generation if Imagen 4 endpoint isn't enabled for this key
+    if (resp.status === 404 && model !== 'gemini-2.5-flash-image') {
+      const gemUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const gemResp = await fetch(gemUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { responseModalities: ['IMAGE'] }
+        })
+      });
+      if (gemResp.ok) {
+        const gj = await gemResp.json();
+        const imgPart = gj.candidates?.[0]?.content?.parts?.find(p => p.inlineData?.data);
+        if (imgPart) {
+          runtimeProviderHealth.Google.lastSuccessAt = new Date().toISOString();
+          runtimeProviderHealth.Google.lastModel = 'gemini-2.5-flash-image';
+          runtimeProviderHealth.Google.lastError = null;
+          return {
+            imageUrl: `data:${imgPart.inlineData.mimeType || 'image/png'};base64,${imgPart.inlineData.data}`,
+            revisedPrompt: prompt,
+            model: 'gemini-2.5-flash-image',
+            provider: 'Google',
+            usage: gj.usageMetadata || null,
+            providerMode: 'live'
+          };
+        }
+      }
+    }
+    runtimeProviderHealth.Google.lastError = msg;
+    throw new HttpError(resp.status === 401 ? 401 : resp.status === 429 ? 429 : 502, `Google 이미지 생성 오류 (${resp.status}): ${msg}`, 'UPSTREAM_API_ERROR');
   }
 
   const json = await resp.json();
@@ -111,12 +207,310 @@ async function generateGoogleImagen({ apiKey, prompt, aspectRatio = '1:1' }) {
   if (!bytes) {
     throw new HttpError(502, 'Google Imagen으로부터 이미지 데이터를 수신하지 못했습니다.', 'UPSTREAM_NO_IMAGE');
   }
-
+  runtimeProviderHealth.Google.lastSuccessAt = new Date().toISOString();
+  runtimeProviderHealth.Google.lastModel = model;
+  runtimeProviderHealth.Google.lastError = null;
   return {
     imageUrl: `data:image/png;base64,${bytes}`,
     revisedPrompt: prompt,
-    model: 'imagen-3.0-generate-002',
-    provider: 'Google'
+    model,
+    provider: 'Google',
+    usage: null,
+    providerMode: 'live'
+  };
+}
+
+// Real Google Video Generation (Gemini Omni Flash Interactions API or Veo long-running API)
+export async function generateLiveVideo({
+  prompt = '',
+  aspectRatio = '9:16',
+  durationSec = 5,
+  resolution = '720p',
+  referenceImages = [],
+  modelOverride = null
+}) {
+  const apiKey = getApiKey('Google');
+  if (!apiKey) {
+    throw new HttpError(400, 'GOOGLE_API_KEY 또는 GEMINI_API_KEY 환경변수가 설정되지 않았습니다.', 'MISSING_API_KEY');
+  }
+  const status = getProviderConnectionStatus();
+  const model = modelOverride || status.Google.videoModel || 'gemini-omni-1.2-flash';
+  const clampedDur = Math.max(3, Math.min(15, Math.round(Number(durationSec) || 5)));
+  const normRatio = ['16:9', '9:16'].includes(aspectRatio) ? aspectRatio : (aspectRatio === '3:4' || aspectRatio === '4:5' ? '9:16' : '16:9');
+  const normRes = resolution === '1080p' ? '1080p' : '720p';
+
+  // Try Gemini Interactions API first for gemini-omni-* models
+  if (model.startsWith('gemini-omni')) {
+    const inputParts = [{ type: 'text', text: prompt }];
+    for (const ref of referenceImages.slice(0, 6)) {
+      if (ref?.data && ref?.mimeType) {
+        inputParts.push({ type: 'image', data: ref.data, mime_type: ref.mimeType });
+      }
+    }
+    const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/interactions?key=${encodeURIComponent(apiKey)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model,
+        input: inputParts,
+        response_format: {
+          type: 'video',
+          aspect_ratio: normRatio,
+          duration: `${clampedDur}s`,
+          resolution: normRes
+        }
+      })
+    });
+
+    if (resp.ok) {
+      const json = await resp.json();
+      runtimeProviderHealth.Google.lastSuccessAt = new Date().toISOString();
+      runtimeProviderHealth.Google.lastModel = model;
+      runtimeProviderHealth.Google.lastError = null;
+      return {
+        provider: 'Google',
+        model,
+        providerMode: 'live',
+        operationId: json.id || json.name || null,
+        status: json.status || 'waiting_provider',
+        raw: json
+      };
+    }
+
+    const errText = await resp.text();
+    let msg = errText;
+    try { msg = JSON.parse(errText).error?.message || errText; } catch {}
+    runtimeProviderHealth.Google.lastError = msg;
+    throw new HttpError(resp.status === 404 ? 501 : resp.status === 429 ? 429 : 502, `Google 영상 생성(${model}) 오류 (${resp.status}): ${msg}`, 'UPSTREAM_VIDEO_ERROR');
+  }
+
+  // Veo predictLongRunning endpoint
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:predictLongRunning?key=${encodeURIComponent(apiKey)}`;
+  const instance = { prompt };
+  if (referenceImages[0]?.data) {
+    instance.image = {
+      bytesBase64Encoded: referenceImages[0].data,
+      mimeType: referenceImages[0].mimeType || 'image/png'
+    };
+  }
+  const resp = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      instances: [instance],
+      parameters: {
+        aspectRatio: normRatio,
+        durationSeconds: Math.max(5, Math.min(8, clampedDur)),
+        resolution: normRes
+      }
+    })
+  });
+  if (!resp.ok) {
+    const errText = await resp.text();
+    let msg = errText;
+    try { msg = JSON.parse(errText).error?.message || errText; } catch {}
+    runtimeProviderHealth.Google.lastError = msg;
+    throw new HttpError(resp.status === 404 ? 501 : resp.status === 429 ? 429 : 502, `Google Veo 영상 생성(${model}) 오류 (${resp.status}): ${msg}`, 'UPSTREAM_VIDEO_ERROR');
+  }
+  const json = await resp.json();
+  runtimeProviderHealth.Google.lastSuccessAt = new Date().toISOString();
+  runtimeProviderHealth.Google.lastModel = model;
+  runtimeProviderHealth.Google.lastError = null;
+  return {
+    provider: 'Google',
+    model,
+    providerMode: 'live',
+    operationId: json.name || null,
+    status: json.done ? 'succeeded' : 'waiting_provider',
+    raw: json
+  };
+}
+
+// Poll a real Google long-running video operation
+export async function pollGoogleVideoOperation(operationId) {
+  const apiKey = getApiKey('Google');
+  if (!apiKey) {
+    throw new HttpError(400, 'GOOGLE_API_KEY 또는 GEMINI_API_KEY 환경변수가 설정되지 않았습니다.', 'MISSING_API_KEY');
+  }
+  if (!operationId || operationId.startsWith('google-mock-')) {
+    throw new HttpError(400, '유효한 실제 Google 영상 작업 ID가 아닙니다.', 'INVALID_OPERATION_ID');
+  }
+  const isInteraction = !operationId.includes('operations/');
+  const endpoint = isInteraction
+    ? `https://generativelanguage.googleapis.com/v1beta/interactions/${encodeURIComponent(operationId)}?key=${encodeURIComponent(apiKey)}`
+    : `https://generativelanguage.googleapis.com/v1beta/${operationId}?key=${encodeURIComponent(apiKey)}`;
+  const resp = await fetch(endpoint);
+  if (!resp.ok) {
+    const errText = await resp.text();
+    throw new HttpError(502, `Google 작업 조회 오류 (${resp.status}): ${errText.slice(0, 300)}`, 'UPSTREAM_POLL_ERROR');
+  }
+  return await resp.json();
+}
+
+// Real OpenAI Korean TTS Narration
+export async function generateLiveTts({
+  text = '',
+  voice = 'coral',
+  pronunciationDict = {},
+  modelOverride = null
+}) {
+  const openaiKey = getApiKey('OpenAI');
+  if (!openaiKey) {
+    throw new HttpError(400, 'OPENAI_API_KEY 환경변수가 설정되지 않았습니다.', 'MISSING_API_KEY');
+  }
+  const spokenText = applyPronunciationDict(text, pronunciationDict).trim();
+  if (!spokenText) {
+    throw new HttpError(400, '음성으로 변환할 대사가 비어 있습니다.', 'EMPTY_TTS_TEXT');
+  }
+  const status = getProviderConnectionStatus();
+  const model = modelOverride || status.OpenAI.voiceModel || 'gpt-4o-mini-tts';
+  const resp = await fetch('https://api.openai.com/v1/audio/speech', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${openaiKey}`
+    },
+    body: JSON.stringify({
+      model,
+      voice,
+      input: spokenText,
+      response_format: 'mp3'
+    })
+  });
+  if (!resp.ok) {
+    const errText = await resp.text();
+    runtimeProviderHealth.OpenAI.lastError = errText.slice(0, 300);
+    throw new HttpError(resp.status === 401 ? 401 : resp.status === 429 ? 429 : 502, `OpenAI TTS 오류 (${resp.status}): ${errText.slice(0, 300)}`, 'UPSTREAM_TTS_ERROR');
+  }
+  const buffer = Buffer.from(await resp.arrayBuffer());
+  runtimeProviderHealth.OpenAI.lastSuccessAt = new Date().toISOString();
+  runtimeProviderHealth.OpenAI.lastModel = model;
+  runtimeProviderHealth.OpenAI.lastError = null;
+  return {
+    provider: 'OpenAI',
+    model,
+    mimeType: 'audio/mpeg',
+    buffer,
+    spokenText,
+    byteSize: buffer.length
+  };
+}
+
+// Real Structured JSON Generator (OpenAI or Google Gemini)
+export async function generateStructuredJson({
+  provider = 'auto',
+  systemPrompt = '',
+  userPrompt = '',
+  images = [],
+  temperature = 0.4
+}) {
+  const openaiKey = getApiKey('OpenAI');
+  const googleKey = getApiKey('Google');
+  const status = getProviderConnectionStatus();
+  const chosen = provider === 'auto'
+    ? (openaiKey ? 'OpenAI' : (googleKey ? 'Google' : null))
+    : provider;
+
+  if (!chosen || (chosen === 'OpenAI' && !openaiKey) || (chosen === 'Google' && !googleKey)) {
+    throw new HttpError(400, '사용 가능한 OpenAI 또는 Google API 키가 설정되지 않았습니다.', 'MISSING_API_KEY');
+  }
+
+  if (chosen === 'OpenAI') {
+    const model = status.OpenAI.textModel || 'gpt-4.1-mini';
+    const userContent = [{ type: 'text', text: userPrompt }];
+    for (const img of images.slice(0, 6)) {
+      if (img?.url) userContent.push({ type: 'image_url', image_url: { url: img.url } });
+      else if (img?.data && img?.mimeType) {
+        userContent.push({ type: 'image_url', image_url: { url: `data:${img.mimeType};base64,${img.data}` } });
+      }
+    }
+    const resp = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${openaiKey}`
+      },
+      body: JSON.stringify({
+        model,
+        temperature,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: systemPrompt || 'Respond strictly with valid JSON.' },
+          { role: 'user', content: userContent }
+        ]
+      })
+    });
+    if (!resp.ok) {
+      const errText = await resp.text();
+      runtimeProviderHealth.OpenAI.lastError = errText.slice(0, 300);
+      throw new HttpError(resp.status === 429 ? 429 : 502, `OpenAI 텍스트 분석 오류 (${resp.status}): ${errText.slice(0, 300)}`, 'UPSTREAM_LLM_ERROR');
+    }
+    const json = await resp.json();
+    const raw = json.choices?.[0]?.message?.content || '{}';
+    runtimeProviderHealth.OpenAI.lastSuccessAt = new Date().toISOString();
+    runtimeProviderHealth.OpenAI.lastModel = model;
+    runtimeProviderHealth.OpenAI.lastError = null;
+    return {
+      provider: 'OpenAI',
+      model,
+      data: JSON.parse(raw),
+      usage: json.usage || null
+    };
+  }
+
+  // Google Gemini generateContent with JSON mime type
+  const model = status.Google.textModel || 'gemini-2.5-flash';
+  const parts = [{ text: `${systemPrompt ? systemPrompt + '\n\n' : ''}${userPrompt}` }];
+  for (const img of images.slice(0, 6)) {
+    if (img?.data && img?.mimeType) {
+      parts.push({ inlineData: { mimeType: img.mimeType, data: img.data } });
+    }
+  }
+  const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(googleKey)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      contents: [{ parts }],
+      generationConfig: {
+        temperature,
+        responseMimeType: 'application/json'
+      }
+    })
+  });
+  if (!resp.ok) {
+    const errText = await resp.text();
+    runtimeProviderHealth.Google.lastError = errText.slice(0, 300);
+    throw new HttpError(resp.status === 429 ? 429 : 502, `Google Gemini 분석 오류 (${resp.status}): ${errText.slice(0, 300)}`, 'UPSTREAM_LLM_ERROR');
+  }
+  const json = await resp.json();
+  const raw = json.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+  runtimeProviderHealth.Google.lastSuccessAt = new Date().toISOString();
+  runtimeProviderHealth.Google.lastModel = model;
+  runtimeProviderHealth.Google.lastError = null;
+  return {
+    provider: 'Google',
+    model,
+    data: JSON.parse(raw),
+    usage: json.usageMetadata || null
+  };
+}
+
+// Vision OCR for product description images
+export async function analyzeImageText({ images = [], itemName = '', provider = 'auto' }) {
+  if (!images.length) return { extractedText: '', items: [], provider: 'none' };
+  const result = await generateStructuredJson({
+    provider,
+    systemPrompt: 'You extract exact Korean/English product facts, specs, ingredients, prices, and disclaimers visible inside product images. Never invent claims. Return JSON: { "blocks": [{ "imageIndex": 0, "region": "top|middle|bottom", "text": "...", "category": "title|price|feature|spec|notice|review", "confidence": "high|low" }], "summary": "..." }',
+    userPrompt: `상품명 참고: ${itemName || '미지정'}\n이미지 안에 포함된 텍스트와 설명을 정확하게 판독하고 흐린 숫자는 confidence를 low로 표시하세요.`,
+    images,
+    temperature: 0.1
+  });
+  return {
+    provider: result.provider,
+    model: result.model,
+    usage: result.usage,
+    blocks: Array.isArray(result.data?.blocks) ? result.data.blocks : [],
+    summary: result.data?.summary || ''
   };
 }
 
@@ -137,17 +531,17 @@ export const PROVIDER_ADAPTERS = {
       const status = getProviderConnectionStatus().OpenAI;
       const isLive = Boolean(status.configured && params.allowLiveExecution !== false);
       const table = {
-        concept_plan: { unitCostKrw: 450, estimatedJobs: params.singleConceptId ? 1 : 3 },
-        image_gen: { unitCostKrw: 1200, estimatedJobs: params.cardCount || 1 },
-        narration: { unitCostKrw: 300, estimatedJobs: 1 }
+        concept_plan: { unitCostKrw: 120, estimatedJobs: params.singleConceptId ? 1 : 3 },
+        image_gen: { unitCostKrw: 90, estimatedJobs: params.cardCount || 1 },
+        narration: { unitCostKrw: 40, estimatedJobs: 1 }
       };
-      const entry = table[jobType] || { unitCostKrw: 500, estimatedJobs: 1 };
+      const entry = table[jobType] || { unitCostKrw: 100, estimatedJobs: 1 };
       return {
         provider: 'OpenAI',
-        model: jobType === 'image_gen' ? status.imageModel : status.textModel,
+        model: jobType === 'image_gen' ? status.imageModel : (jobType === 'narration' ? status.voiceModel : status.textModel),
         providerMode: isLive ? 'live' : 'mock',
         currency: 'KRW',
-        priceCheckedDate: '2026-11-03',
+        priceCheckedDate: '2026-12-19',
         estimatedJobs: entry.estimatedJobs,
         costEstimate: entry.unitCostKrw * entry.estimatedJobs
       };
@@ -157,6 +551,7 @@ export const PROVIDER_ADAPTERS = {
       let generatedImage = null;
       let revisedPrompt = null;
       let error = null;
+      let actualMode = est.providerMode;
 
       if (est.providerMode === 'live' && jobType === 'image_gen') {
         try {
@@ -174,14 +569,14 @@ export const PROVIDER_ADAPTERS = {
         } catch (err) {
           console.error('[OpenAI Image Gen Live Error]', err.message);
           error = err.message;
-          // Fallback to high quality styled SVG so workflow is preserved
+          actualMode = 'mock_fallback';
           generatedImage = buildGeneratedBackdropSvg('hero-spotlight', payload.workspace?.brand?.color || '#7460dd');
         }
       }
 
       return {
-        upstreamId: `openai-${est.providerMode}-${makeId('req')}`,
-        providerMode: est.providerMode,
+        upstreamId: `openai-${actualMode}-${makeId('req')}`,
+        providerMode: actualMode,
         model: est.model,
         submittedAt: new Date().toISOString(),
         generatedImage,
@@ -208,25 +603,25 @@ export const PROVIDER_ADAPTERS = {
       supportsReferenceImage: true,
       supportsProductPreservation: true,
       supportsVideoScenes: true,
-      supportedDurationsSec: [15, 20, 30],
-      aspectRatios: ['9:16', '1:1', '4:5']
+      supportedDurationsSec: [10, 15, 20, 30],
+      aspectRatios: ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9']
     },
     estimate(jobType, params = {}) {
       const status = getProviderConnectionStatus().Google;
       const isLive = Boolean(status.configured && params.allowLiveExecution !== false);
       const table = {
-        concept_plan: { unitCostKrw: 400, estimatedJobs: params.singleConceptId ? 1 : 3 },
-        image_gen: { unitCostKrw: 1100, estimatedJobs: params.cardCount || 1 },
-        scene_gen: { unitCostKrw: 2200, estimatedJobs: params.sceneCount || 4 },
-        narration: { unitCostKrw: 250, estimatedJobs: 1 }
+        concept_plan: { unitCostKrw: 80, estimatedJobs: params.singleConceptId ? 1 : 3 },
+        image_gen: { unitCostKrw: 80, estimatedJobs: params.cardCount || 1 },
+        scene_gen: { unitCostKrw: 900, estimatedJobs: params.sceneCount || 4 },
+        narration: { unitCostKrw: 50, estimatedJobs: 1 }
       };
-      const entry = table[jobType] || { unitCostKrw: 600, estimatedJobs: 1 };
+      const entry = table[jobType] || { unitCostKrw: 100, estimatedJobs: 1 };
       return {
         provider: 'Google',
-        model: jobType === 'scene_gen' ? status.videoModel : (jobType === 'image_gen' ? 'imagen-3.0-generate-002' : status.voiceModel),
+        model: jobType === 'scene_gen' ? status.videoModel : (jobType === 'image_gen' ? status.imageModel : status.voiceModel),
         providerMode: isLive ? 'live' : 'mock',
         currency: 'KRW',
-        priceCheckedDate: '2026-11-03',
+        priceCheckedDate: '2026-12-19',
         estimatedJobs: entry.estimatedJobs,
         costEstimate: entry.unitCostKrw * entry.estimatedJobs
       };
@@ -236,6 +631,8 @@ export const PROVIDER_ADAPTERS = {
       let generatedImage = null;
       let revisedPrompt = null;
       let error = null;
+      let actualMode = est.providerMode;
+      let upstreamId = `google-${actualMode}-${makeId('req')}`;
 
       if (est.providerMode === 'live' && jobType === 'image_gen') {
         try {
@@ -253,13 +650,31 @@ export const PROVIDER_ADAPTERS = {
         } catch (err) {
           console.error('[Google Imagen Live Error]', err.message);
           error = err.message;
+          actualMode = 'mock_fallback';
           generatedImage = buildGeneratedBackdropSvg('hero-spotlight', payload.workspace?.brand?.color || '#7460dd');
         }
       }
 
+      if (est.providerMode === 'live' && jobType === 'scene_gen') {
+        try {
+          const videoResult = await generateLiveVideo({
+            prompt: payload.prompt || `${payload.workspace?.brand?.name || 'Product'} commercial shot`,
+            aspectRatio: payload.aspectRatio || '9:16',
+            durationSec: payload.durationSec || 5,
+            resolution: payload.resolution || '720p',
+            referenceImages: payload.referenceImages || []
+          });
+          upstreamId = videoResult.operationId || upstreamId;
+        } catch (err) {
+          console.error('[Google Video Live Error]', err.message);
+          error = err.message;
+          actualMode = 'failed';
+        }
+      }
+
       return {
-        upstreamId: `google-${est.providerMode}-${makeId('req')}`,
-        providerMode: est.providerMode,
+        upstreamId,
+        providerMode: actualMode,
         model: est.model,
         submittedAt: new Date().toISOString(),
         generatedImage,
@@ -270,6 +685,18 @@ export const PROVIDER_ADAPTERS = {
     async poll(upstreamId, simulateTimeout = false) {
       if (simulateTimeout) {
         return { status: 'reconciling', upstreamId, reason: 'Google 작업 상태 확인 중 — 중복 실행 방지됨' };
+      }
+      if (upstreamId && !upstreamId.startsWith('google-mock-') && !upstreamId.startsWith('google-failed-')) {
+        try {
+          const raw = await pollGoogleVideoOperation(upstreamId);
+          return {
+            status: raw.done || raw.status === 'succeeded' ? 'succeeded' : 'waiting_provider',
+            upstreamId,
+            raw
+          };
+        } catch (err) {
+          return { status: 'reconciling', upstreamId, reason: err.message };
+        }
       }
       return { status: 'succeeded', upstreamId };
     },

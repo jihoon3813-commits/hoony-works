@@ -1,0 +1,75 @@
+{
+  "version": "1.1",
+  "referenceGallery": "https://www.bbanana.ai/detail-page-agent",
+  "referenceUse": "design_review_only",
+  "runtimeFetchReference": false,
+  "gallery": {
+    "coverRatio": "3:4",
+    "tabs": [
+      "만들기",
+      "내 프로젝트"
+    ],
+    "cta": "이 스타일로 만들기",
+    "preview": "mobile_vertical_scroll",
+    "referenceScreens": [
+      "D00",
+      "D01"
+    ]
+  },
+  "sourceImport": {
+    "defaultUrl": null,
+    "useSourceLayout": false,
+    "useSourceCss": false,
+    "allow": [
+      "productFacts",
+      "approvedMedia",
+      "verifiedClaims",
+      "productOptions",
+      "ctaTarget"
+    ]
+  },
+  "output": {
+    "layout": "mobile_vertical_longform",
+    "allowedStyles": [
+      "modern",
+      "editorial"
+    ],
+    "defaultWhenNoSample": "editorial",
+    "selectedSampleWins": true,
+    "persist": [
+      "sampleId",
+      "sampleVersion",
+      "style",
+      "heroVariant",
+      "layoutVersion"
+    ],
+    "exclude": [
+      "editorControls",
+      "siteNavigation",
+      "sourceForms",
+      "sourceBanners"
+    ],
+    "preserveAcross": [
+      "productImport",
+      "reload",
+      "edit",
+      "png",
+      "html"
+    ]
+  },
+  "comparePlans": "optional",
+  "layouts": {
+    "modern": {
+      "hero": "large_product",
+      "title": "bold_accent_phrase",
+      "media": "full_width_product",
+      "rhythm": "short_points_and_specs"
+    },
+    "editorial": {
+      "hero": "story_photo",
+      "title": "kicker_and_contrasting_headline",
+      "media": "context_then_detail",
+      "rhythm": "alternating_photo_and_narrative"
+    }
+  }
+}

@@ -110,15 +110,27 @@ export function getProviderConnectionStatus() {
   return {
     OpenAI: {
       configured: Boolean(openaiKey),
-      mode: openaiKey ? 'live_ready' : 'mock',
-      textModel: process.env.TEXT_MODEL || serverEnv.TEXT_MODEL || 'gpt-4o-mini',
-      imageModel: process.env.IMAGE_MODEL || serverEnv.IMAGE_MODEL || 'dall-e-3'
+      liveVerified: false,
+      mode: openaiKey ? 'configured_unverified' : 'unconfigured',
+      textModel: process.env.TEXT_MODEL || serverEnv.TEXT_MODEL || 'gpt-4.1-mini',
+      imageModel: process.env.IMAGE_MODEL || serverEnv.IMAGE_MODEL || 'gpt-image-1.5',
+      voiceModel: process.env.TTS_MODEL || serverEnv.TTS_MODEL || 'gpt-4o-mini-tts',
+      deprecatedReplaced: true,
+      priceCheckedDate: '2026-12-19',
+      missingReason: openaiKey ? null : 'OPENAI_API_KEY 환경변수가 설정되지 않았습니다.'
     },
     Google: {
       configured: Boolean(googleKey),
-      mode: googleKey ? 'live_ready' : 'mock',
-      videoModel: process.env.VIDEO_MODEL || serverEnv.VIDEO_MODEL || 'imagen-3.0-generate-002',
-      voiceModel: process.env.VOICE_MODEL || serverEnv.VOICE_MODEL || 'gemini-2.0-flash'
+      liveVerified: false,
+      mode: googleKey ? 'configured_unverified' : 'unconfigured',
+      textModel: process.env.GEMINI_TEXT_MODEL || serverEnv.GEMINI_TEXT_MODEL || 'gemini-2.5-flash',
+      imageModel: process.env.GEMINI_IMAGE_MODEL || serverEnv.GEMINI_IMAGE_MODEL || 'imagen-4.0-generate-001',
+      videoModel: process.env.VIDEO_MODEL || serverEnv.VIDEO_MODEL || 'gemini-omni-1.2-flash',
+      videoFallbackModel: process.env.VIDEO_FALLBACK_MODEL || serverEnv.VIDEO_FALLBACK_MODEL || 'veo-2.0-generate-001',
+      voiceModel: process.env.VOICE_MODEL || serverEnv.VOICE_MODEL || 'gemini-2.5-flash',
+      deprecatedReplaced: true,
+      priceCheckedDate: '2026-12-19',
+      missingReason: googleKey ? null : 'GOOGLE_API_KEY 또는 GEMINI_API_KEY 환경변수가 설정되지 않았습니다.'
     },
     OAuthMeta: {
       configured: Boolean((process.env.OAUTH_META_CLIENT_ID || serverEnv.OAUTH_META_CLIENT_ID) && (process.env.OAUTH_META_CLIENT_SECRET || serverEnv.OAUTH_META_CLIENT_SECRET))

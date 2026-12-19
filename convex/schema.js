@@ -177,4 +177,153 @@ export default defineSchema({
     .index("by_fileId", ["fileId"])
     .index("by_webpageId", ["webpageId"])
     .index("by_fileType", ["fileType"]),
+
+  // AI Marketing Suite tables (additive, workspace-isolated)
+  marketingImports: defineTable({
+    workspaceId: v.string(),
+    importId: v.string(),
+    itemId: v.optional(v.string()),
+    normalizedUrl: v.string(),
+    status: v.string(),
+    sourceHash: v.string(),
+    filled: v.any(),
+    needsReview: v.array(v.any()),
+    missing: v.array(v.string()),
+    evidence: v.array(v.any()),
+    imageCandidates: v.array(v.any()),
+    aiMeta: v.optional(v.any()),
+    error: v.optional(v.any()),
+    createdAt: v.string(),
+  })
+    .index("by_workspace_and_importId", ["workspaceId", "importId"])
+    .index("by_workspace_and_sourceHash", ["workspaceId", "sourceHash"]),
+
+  productRevisions: defineTable({
+    workspaceId: v.string(),
+    itemId: v.string(),
+    revisionId: v.string(),
+    revision: v.number(),
+    importId: v.optional(v.string()),
+    fields: v.any(),
+    fieldLocks: v.array(v.string()),
+    assetIds: v.array(v.string()),
+    factRefs: v.array(v.string()),
+    createdAt: v.string(),
+  })
+    .index("by_workspace_and_item", ["workspaceId", "itemId", "revision"]),
+
+  marketingProjects: defineTable({
+    workspaceId: v.string(),
+    projectId: v.string(),
+    kind: v.union(v.literal("detail"), v.literal("video")),
+    title: v.string(),
+    campaignId: v.optional(v.string()),
+    itemId: v.optional(v.string()),
+    productRevisionId: v.optional(v.string()),
+    selectedRecipeId: v.optional(v.string()),
+    style: v.optional(v.string()),
+    settings: v.any(),
+    headVersion: v.number(),
+    approvedVersion: v.optional(v.union(v.number(), v.null())),
+    state: v.string(),
+    favorite: v.optional(v.boolean()),
+    createdBy: v.optional(v.string()),
+    createdAt: v.string(),
+    updatedAt: v.string(),
+  })
+    .index("by_workspace_and_kind", ["workspaceId", "kind", "updatedAt"])
+    .index("by_workspace_and_projectId", ["workspaceId", "projectId"]),
+
+  marketingRevisions: defineTable({
+    workspaceId: v.string(),
+    projectId: v.string(),
+    version: v.number(),
+    parentVersion: v.optional(v.union(v.number(), v.null())),
+    orderedNodeIds: v.array(v.string()),
+    settings: v.any(),
+    changeSummary: v.string(),
+    createdAt: v.string(),
+  })
+    .index("by_workspace_project_version", ["workspaceId", "projectId", "version"]),
+
+  marketingNodes: defineTable({
+    workspaceId: v.string(),
+    projectId: v.string(),
+    nodeId: v.string(),
+    revision: v.number(),
+    type: v.string(),
+    payload: v.any(),
+    assetRefs: v.array(v.string()),
+    factRefs: v.array(v.string()),
+    contentHash: v.optional(v.string()),
+    mediaState: v.string(),
+    updatedAt: v.string(),
+  })
+    .index("by_workspace_project_revision", ["workspaceId", "projectId", "revision"])
+    .index("by_workspace_project_node", ["workspaceId", "projectId", "nodeId", "revision"]),
+
+  marketingJobs: defineTable({
+    workspaceId: v.string(),
+    jobId: v.string(),
+    requestKey: v.string(),
+    projectId: v.string(),
+    revision: v.number(),
+    action: v.string(),
+    targetIds: v.array(v.string()),
+    provider: v.string(),
+    model: v.optional(v.string()),
+    externalId: v.optional(v.string()),
+    state: v.string(),
+    progress: v.number(),
+    resultRef: v.optional(v.any()),
+    lastError: v.optional(v.string()),
+    createdAt: v.string(),
+    updatedAt: v.string(),
+  })
+    .index("by_workspace_requestKey", ["workspaceId", "requestKey"])
+    .index("by_workspace_projectId", ["workspaceId", "projectId"]),
+
+  marketingUsage: defineTable({
+    workspaceId: v.string(),
+    month: v.string(),
+    jobId: v.string(),
+    attemptId: v.string(),
+    reservedKrw: v.number(),
+    settledKrw: v.number(),
+    releasedKrw: v.number(),
+    currency: v.string(),
+    priceVersion: v.string(),
+    providerMode: v.string(),
+    createdAt: v.string(),
+  })
+    .index("by_workspace_month", ["workspaceId", "month"])
+    .index("by_workspace_job", ["workspaceId", "jobId"]),
+
+  marketingExports: defineTable({
+    workspaceId: v.string(),
+    exportId: v.string(),
+    projectId: v.string(),
+    revision: v.number(),
+    variant: v.string(),
+    fileId: v.optional(v.string()),
+    webpageId: v.optional(v.string()),
+    checksum: v.string(),
+    byteSize: v.number(),
+    mediaInfo: v.optional(v.any()),
+    createdAt: v.string(),
+  })
+    .index("by_workspace_project", ["workspaceId", "projectId", "revision"])
+    .index("by_exportId", ["exportId"]),
+
+  marketingPresets: defineTable({
+    workspaceId: v.string(),
+    itemId: v.string(),
+    defaultAssetIds: v.array(v.string()),
+    defaultUsp: v.string(),
+    modelRef: v.optional(v.string()),
+    pronunciation: v.any(),
+    preferredProviders: v.optional(v.any()),
+    updatedAt: v.string(),
+  })
+    .index("by_workspace_item", ["workspaceId", "itemId"]),
 });

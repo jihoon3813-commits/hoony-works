@@ -1,0 +1,62 @@
+[
+  {
+    "label": "음식·음료",
+    "observedProduct": 136,
+    "observedService": 102
+  },
+  {
+    "label": "뷰티·패션",
+    "observedProduct": 29,
+    "observedService": 33
+  },
+  {
+    "label": "가전·IT",
+    "observedProduct": 41,
+    "observedService": 38
+  },
+  {
+    "label": "리빙·부동산",
+    "observedProduct": 16,
+    "observedService": 40
+  },
+  {
+    "label": "건강·스포츠",
+    "observedProduct": 9,
+    "observedService": 22
+  },
+  {
+    "label": "반려동물",
+    "observedProduct": 26,
+    "observedService": 8
+  },
+  {
+    "label": "키즈",
+    "observedProduct": 23,
+    "observedService": 2
+  },
+  {
+    "label": "쇼핑·매장",
+    "observedProduct": 19,
+    "observedService": 37
+  },
+  {
+    "label": "자동차",
+    "observedProduct": 2,
+    "observedService": 9
+  },
+  {
+    "label": "금융",
+    "observedProduct": 1,
+    "observedService": 8
+  },
+  {
+    "label": "라이프·여행",
+    "observedProduct": 5,
+    "observedService": 27
+  },
+  {
+    "label": "기타",
+    "observedProduct": 11,
+    "observedService": 14
+  }
+]
