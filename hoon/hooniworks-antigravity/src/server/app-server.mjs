@@ -215,7 +215,7 @@ async function handleApiRequest(req, res, urlObj, pathname, db) {
           return;
         }
         const json = await resp.json();
-        const ids = (json.data || []).map(m => m.id).filter(id => /gpt-|o3|o4|tts|image|sora/i.test(id)).sort().slice(0, 40);
+        const ids = (json.data || []).map(m => m.id).filter(id => /gpt-|o3|o4|tts|image|sora/i.test(id)).sort().slice(0, 120);
         recordProviderVerification('OpenAI', { ok: true, models: ids, latencyMs });
         sendJson(res, 200, { ok: true, provider, httpStatus: resp.status, latencyMs, detectedModels: ids, providers: getProviderKeyMeta(), status: getProviderConnectionStatus() });
         return;
@@ -229,7 +229,7 @@ async function handleApiRequest(req, res, urlObj, pathname, db) {
           return;
         }
         const json = await resp.json();
-        const ids = (json.models || []).map(m => String(m.name || '').replace(/^models\//, '')).filter(id => /gemini|imagen|veo/i.test(id)).sort().slice(0, 40);
+        const ids = (json.models || []).map(m => String(m.name || '').replace(/^models\//, '')).filter(id => /gemini|imagen|veo/i.test(id)).sort().slice(0, 120);
         recordProviderVerification('Google', { ok: true, models: ids, latencyMs });
         sendJson(res, 200, { ok: true, provider, httpStatus: resp.status, latencyMs, detectedModels: ids, providers: getProviderKeyMeta(), status: getProviderConnectionStatus() });
         return;

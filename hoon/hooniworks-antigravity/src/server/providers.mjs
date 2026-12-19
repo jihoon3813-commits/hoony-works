@@ -148,6 +148,42 @@ export async function generateLiveImage({
 }
 
 async function generateGoogleImagen({ apiKey, prompt, aspectRatio = '1:1', model = 'imagen-4.0-generate-001' }) {
+  // Route Gemini native image models (e.g. gemini-nano-banana-3, gemini-3.1-flash-image, gemini-2.5-flash-image) directly to generateContent
+  if (model.startsWith('gemini-')) {
+    const gemUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const gemResp = await fetch(gemUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { responseModalities: ['IMAGE'] }
+      })
+    });
+    if (!gemResp.ok) {
+      const errText = await gemResp.text();
+      let msg = errText;
+      try { msg = JSON.parse(errText).error?.message || errText; } catch {}
+      runtimeProviderHealth.Google.lastError = msg;
+      throw new HttpError(gemResp.status === 401 ? 401 : gemResp.status === 429 ? 429 : 502, `Google 이미지 생성(${model}) 오류 (${gemResp.status}): ${msg}`, 'UPSTREAM_API_ERROR');
+    }
+    const gj = await gemResp.json();
+    const imgPart = gj.candidates?.[0]?.content?.parts?.find(p => p.inlineData?.data);
+    if (!imgPart) {
+      throw new HttpError(502, `Google (${model})로부터 이미지 데이터를 수신하지 못했습니다.`, 'UPSTREAM_NO_IMAGE');
+    }
+    runtimeProviderHealth.Google.lastSuccessAt = new Date().toISOString();
+    runtimeProviderHealth.Google.lastModel = model;
+    runtimeProviderHealth.Google.lastError = null;
+    return {
+      imageUrl: `data:${imgPart.inlineData.mimeType || 'image/png'};base64,${imgPart.inlineData.data}`,
+      revisedPrompt: prompt,
+      model,
+      provider: 'Google',
+      usage: gj.usageMetadata || null,
+      providerMode: 'live'
+    };
+  }
+
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:predict?key=${encodeURIComponent(apiKey)}`;
   const resp = await fetch(url, {
     method: 'POST',
