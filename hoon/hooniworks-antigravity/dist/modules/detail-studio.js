@@ -28,44 +28,44 @@ const hwDetailStudio = {
     if (this.loadedWs !== hwMarketing.wsId()) {
       this.ensureLoaded().then(() => render());
     }
-    const filtered = this.templates.filter(t => this.styleFilter === 'all' || t.style === this.styleFilter);
     return `
       <div class="mk-shell">
         <div class="mk-head-bar">
           <div>
             <span class="eyebrow">AI MARKETING · DETAIL PAGE</span>
-            <h1 style="margin:4px 0 6px">제품부터 서비스까지 선택받는 상세페이지</h1>
-            <p class="muted" style="margin:0">모던·에디토리얼 스타일을 고르면 같은 사진 구도·여백·제목 위계가 기획·편집·HTML·ZIP까지 유지됩니다.</p>
+            <h1 style="margin:4px 0 6px">상세페이지 제작</h1>
+            <p class="muted" style="margin:0">스타일을 고르고 상품 URL 또는 특징을 입력하면 모바일 세로형 상세페이지를 바로 제작·편집·다운로드합니다.</p>
           </div>
           ${hwMarketing.renderCapBadges(hwMarketing.capabilities)}
         </div>
 
-        <div class="mk-head-bar">
-          <div class="mk-tabs">
-            <button class="mk-tab ${this.tab === 'create' ? 'active' : ''}" onclick="hwDetailStudio.setTab('create')">만들기</button>
-            <button class="mk-tab ${this.tab === 'projects' ? 'active' : ''}" onclick="hwDetailStudio.setTab('projects')">내 프로젝트 (${this.projects.length})</button>
-          </div>
-          ${this.tab === 'create' ? `
-            <div class="mk-filters">
-              <button class="mk-chip ${this.styleFilter === 'all' ? 'active' : ''}" onclick="hwDetailStudio.setStyle('all')">전체 ${this.templates.length}</button>
-              <button class="mk-chip ${this.styleFilter === 'modern' ? 'active' : ''}" onclick="hwDetailStudio.setStyle('modern')">모던 ${this.templates.filter(t => t.style === 'modern').length}</button>
-              <button class="mk-chip ${this.styleFilter === 'editorial' ? 'active' : ''}" onclick="hwDetailStudio.setStyle('editorial')">에디토리얼 ${this.templates.filter(t => t.style === 'editorial').length}</button>
-            </div>` : ''}
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px">
+          <button class="mk-card-new" style="min-height:148px;align-items:flex-start;text-align:left" onclick="hwDetailStudio.openMaterialsModal({ style: 'editorial', title: '에디토리얼' })">
+            <div style="display:flex;align-items:center;gap:12px">
+              <span class="orb" style="width:42px;height:42px;font-size:20px;background:#23242c">+</span>
+              <div>
+                <strong style="font-size:16px;color:#1b1c22;display:block">에디토리얼 스타일로 만들기</strong>
+                <span style="font-size:12.5px;color:#5e5a6b">스토리·여백·대비 중심 세로형 상세페이지</span>
+              </div>
+            </div>
+          </button>
+          <button class="mk-card-new" style="min-height:148px;align-items:flex-start;text-align:left;background:linear-gradient(135deg,#fff8ea,#ffefc9);border-color:#ebd08e" onclick="hwDetailStudio.openMaterialsModal({ style: 'modern', title: '모던' })">
+            <div style="display:flex;align-items:center;gap:12px">
+              <span class="orb" style="width:42px;height:42px;font-size:20px;background:#f29a1f">+</span>
+              <div>
+                <strong style="font-size:16px;color:#1b1c22;display:block">모던 스타일로 만들기</strong>
+                <span style="font-size:12.5px;color:#6c5c39">큰 제품 사진·볼드 타이포·스펙 카드 중심</span>
+              </div>
+            </div>
+          </button>
         </div>
 
-        ${this.tab === 'create' ? `
-          <div class="mk-notice">
-            <b>설계 템플릿 안내</b>: 아래 ${this.templates.length}개는 후니웍스 자체 기획 시드(Design Seed)입니다. 빠나나AI 샘플 자산·문구·후기를 포함하지 않으며, URL 입력 시 <b>상품 사실·사진 후보만</b> 추출하고 디자인은 선택한 스타일이 결정합니다.
+        <div>
+          <div class="mk-head-bar" style="margin-bottom:12px">
+            <h3 style="margin:0">내 상세페이지 프로젝트 (${this.projects.length})</h3>
           </div>
-          <div class="mk-grid">
-            <button class="mk-card-new" onclick="hwDetailStudio.openMaterialsModal(null)">
-              <span class="orb">+</span>
-              <strong style="font-size:16px">상세페이지 만들기</strong>
-              <span style="font-size:12.5px;color:#625b80">스타일·분량(10/20/30장) 선택 후<br>URL 자동 분석 또는 직접 입력</span>
-            </button>
-            ${filtered.map(t => this.renderCoverCard(t)).join('')}
-          </div>
-        ` : this.renderProjectsList()}
+          ${this.renderProjectsList()}
+        </div>
       </div>`;
   },
 

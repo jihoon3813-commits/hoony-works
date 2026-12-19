@@ -33,18 +33,13 @@ const hwAdStudio = {
     if (this.loadedWs !== hwMarketing.wsId()) {
       this.ensureLoaded().then(() => render());
     }
-    const filtered = this.templates.filter(t => {
-      if (this.typeFilter !== 'all' && t.type !== this.typeFilter) return false;
-      if (this.industryFilter !== 'all' && t.industry !== this.industryFilter) return false;
-      return true;
-    });
     return `
       <div class="mk-shell">
         <div class="mk-head-bar">
           <div>
             <span class="eyebrow">AI MARKETING · TVC AD VIDEO</span>
-            <h1 style="margin:4px 0 6px">TV CF처럼 찍는 프리미엄 광고 영상</h1>
-            <p class="muted" style="margin:0">대표컷 확인 → 스토리보드 편집 → 실제 영상·한국어 음성 생성 → 자막 유·무 MP4 내보내기.</p>
+            <h1 style="margin:4px 0 6px">광고영상 제작</h1>
+            <p class="muted" style="margin:0">비율·길이·제품 정보 설정 → AI 스토리보드 편집 → 한국어 음성·클립·자막(SRT)·MP4 합성까지 한곳에서 진행합니다.</p>
           </div>
           <div class="flex" style="gap:8px;flex-wrap:wrap">
             ${hwMarketing.renderCapBadges(hwMarketing.capabilities)}
@@ -52,47 +47,22 @@ const hwAdStudio = {
           </div>
         </div>
 
-        <div class="mk-head-bar">
-          <div class="mk-tabs">
-            <button class="mk-tab ${this.tab === 'templates' ? 'active' : ''}" onclick="hwAdStudio.setTab('templates')">템플릿 (${this.templates.length})</button>
-            <button class="mk-tab ${this.tab === 'works' ? 'active' : ''}" onclick="hwAdStudio.setTab('works')">내 작업 (${this.projects.length})</button>
+        <button class="mk-card-new" style="min-height:132px;align-items:flex-start;text-align:left" onclick="hwAdStudio.openCreateModal(null)">
+          <div style="display:flex;align-items:center;gap:14px">
+            <span class="orb" style="width:46px;height:46px;font-size:22px">+</span>
+            <div>
+              <strong style="font-size:17px;display:block">새 광고영상 만들기</strong>
+              <span style="font-size:13px;color:#625b80">6가지 비율(9:16·16:9·1:1 등) · 10/15/20/30초 · 상품 URL 자동 분석 · 발음 사전</span>
+            </div>
           </div>
-          ${this.tab === 'templates' ? `
-            <div class="mk-filters">
-              <button class="mk-chip accent ${this.typeFilter === 'all' ? 'active' : ''}" onclick="hwAdStudio.setType('all')">전체</button>
-              <button class="mk-chip accent ${this.typeFilter === 'product' ? 'active' : ''}" onclick="hwAdStudio.setType('product')">제품</button>
-              <button class="mk-chip accent ${this.typeFilter === 'service' ? 'active' : ''}" onclick="hwAdStudio.setType('service')">서비스</button>
-            </div>` : ''}
-        </div>
+        </button>
 
-        ${this.tab === 'templates' ? `
-          <div class="mk-filters">
-            <button class="mk-chip ${this.industryFilter === 'all' ? 'active' : ''}" onclick="hwAdStudio.setIndustry('all')">모든 업종 ${this.templates.length}</button>
-            ${this.industries.map(ind => `<button class="mk-chip ${this.industryFilter === ind.label ? 'active' : ''}" onclick="hwAdStudio.setIndustry('${hwMarketing.esc(ind.label)}')">${hwMarketing.esc(ind.label)} ${ind.count}</button>`).join('')}
+        <div>
+          <div class="mk-head-bar" style="margin-bottom:12px">
+            <h3 style="margin:0">내 광고영상 작업 (${this.projects.length})</h3>
           </div>
-          <div class="mk-video-grid">
-            <button class="mk-card-new" style="min-height:220px" onclick="hwAdStudio.openCreateModal(null)">
-              <span class="orb">+</span>
-              <strong style="font-size:15px">템플릿 없이 시작</strong>
-              <span style="font-size:12px;color:#625b80">내가 원하는 컨셉으로 자유 제작</span>
-            </button>
-            ${filtered.map(t => `
-              <article class="mk-vcard" onclick="hwAdStudio.openCreateModal('${hwMarketing.esc(t.id)}')">
-                <div class="mk-vcard-thumb">
-                  <span class="mk-pill" style="align-self:flex-start;background:rgba(255,255,255,.16);color:#fff">VIDEO · ${t.durationSec}초</span>
-                  <strong style="font-size:16px;line-height:1.25">${hwMarketing.esc(t.title)}</strong>
-                </div>
-                <div class="mk-vcard-body">
-                  <p>${hwMarketing.esc(t.subtitle)}</p>
-                  <div class="mk-pill-row">
-                    <span class="mk-pill">${hwMarketing.esc(t.industry)}</span>
-                    <span class="mk-pill">${t.type === 'service' ? '서비스' : '제품'}</span>
-                    <span class="mk-pill">${hwMarketing.esc(t.aspectRatio)}</span>
-                  </div>
-                </div>
-              </article>`).join('')}
-          </div>
-        ` : this.renderWorksList()}
+          ${this.renderWorksList()}
+        </div>
       </div>`;
   },
 
