@@ -301,7 +301,7 @@ generatePreview=function(){
   persist();fillCanvases();toast(campaign().designMode==='template'?'편집 미리보기를 확인해 주세요.':'기획 브리프를 저장했어요. 새 디자인 자동 생성은 API 연결 후 가능합니다.');
 };
 render=function(){
-  const pages={dashboard,products:productsPage,webpages:()=>(typeof webpagesPage==='function'?webpagesPage():''),files:()=>(typeof filesPage==='function'?filesPage():''),workspace:workspacePage,studio,campaigns:campaignsPage,assets:assetsPage,templates:templatesPage,settings:settingsPage,brand:brandPage,publish:publishPage};
+  const pages={dashboard,products:productsPage,webpages:()=>(typeof webpagesPage==='function'?webpagesPage():''),files:()=>(typeof filesPage==='function'?filesPage():''),workspace:workspacePage,studio,'detail-page':()=>(typeof hwDetailStudio==='object'?hwDetailStudio.render():emptyNoWorkspaceView('AI 마케팅 · 상세페이지')),'ad-video':()=>(typeof hwAdStudio==='object'?hwAdStudio.render():emptyNoWorkspaceView('AI 마케팅 · 광고영상')),campaigns:campaignsPage,assets:assetsPage,templates:templatesPage,settings:settingsPage,brand:brandPage,publish:publishPage};
   if(!pages[route])route='dashboard';
   $('#app').innerHTML=shell(pages[route]());fillCanvases();
 };
@@ -380,9 +380,5 @@ window.addEventListener('click',async e=>{
 },true);
 document.addEventListener('input',e=>{if(e.target.id==='workspace-search'){const q=e.target.value.toLocaleLowerCase();$('#product-results').innerHTML=works.workspaces.filter(w=>(w.brand.name+' '+w.brand.category).toLocaleLowerCase().includes(q)).map(productTile).join('')||'<div class="empty panel">검색한 상품이 없습니다.</div>';}});
 document.addEventListener('change',e=>{if(e.target.id==='design-mode'){campaign().designMode=e.target.value;invalidate();render();}});
-if (typeof pages === 'object') {
-  pages['detail-page'] = () => (typeof hwDetailStudio === 'object' ? hwDetailStudio.render() : emptyNoWorkspaceView('상세페이지'));
-  pages['ad-video'] = () => (typeof hwAdStudio === 'object' ? hwAdStudio.render() : emptyNoWorkspaceView('광고영상'));
-}
 render();restoreAssets();
 if(storageWarning)toast(storageWarning);
