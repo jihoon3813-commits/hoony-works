@@ -18,7 +18,7 @@ import {
   filterTemplates
 } from './marketing-data.mjs';
 import { importProductFromSource } from './product-importer.mjs';
-import { analyzeReferenceDesign } from './design-analyzer.mjs';
+import { analyzeReferenceDesign, analyzeReferenceDesignImage } from './design-analyzer.mjs';
 import {
   detectFfmpeg,
   buildDetailPageHtml,
@@ -331,12 +331,17 @@ export async function handleMarketingRequest({ req, res, method, subPath, urlObj
     return true;
   }
 
-  // 4-b. POST /analyze-design (Reference URL Design DNA analyzer)
+  // 4-b. POST /analyze-design (Reference URL or Screenshot Vision Design DNA analyzer)
   if (method === 'POST' && subPath === '/marketing/analyze-design') {
     requireWorkspaceAccess(db, userId, workspaceId, 'editor');
     const body = await readBody(req);
+    if (body.imageDataUrl) {
+      const result = await analyzeReferenceDesignImage(body.imageDataUrl, body.url || '');
+      sendJson(res, 200, result);
+      return true;
+    }
     const url = String(body.url || '').trim();
-    if (!url) throw new HttpError(400, '참고 디자인 URL을 입력해 주세요.', 'EMPTY_REFERENCE_URL');
+    if (!url) throw new HttpError(400, '참고 디자인 URL 또는 캡처 이미지를 입력해 주세요.', 'EMPTY_REFERENCE_URL');
     const result = await analyzeReferenceDesign(url);
     sendJson(res, 200, result);
     return true;

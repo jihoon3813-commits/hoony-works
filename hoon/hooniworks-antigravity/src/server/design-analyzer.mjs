@@ -302,3 +302,99 @@ export async function analyzeReferenceDesign(rawUrl) {
     }
   };
 }
+
+/**
+ * Analyzes a reference design screenshot / Behance / Pinterest image via Vision AI
+ * to extract exact color palette, typography feel, and section layout blueprint.
+ * Works even for sites that block HTTP fetches (HTTP 403: Behance, Pinterest, Smartstore, etc.).
+ */
+export async function analyzeReferenceDesignImage(imageDataUrl, sourceHint = '') {
+  const raw = String(imageDataUrl || '').trim();
+  const match = raw.match(/^data:(image\/(?:png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=]+)$/i);
+  if (!match) {
+    throw new HttpError(400, 'PNG, JPG 또는 WEBP 형식의 참고 디자인 이미지를 올려 주세요.', 'INVALID_IMAGE_DATA');
+  }
+  const mimeType = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase();
+  const base64Data = match[2];
+  if (!getApiKey('OpenAI') && !getApiKey('Google')) {
+    throw new HttpError(400, '참고 이미지 디자인 분석을 위해 OpenAI 또는 Google API 키가 필요합니다.', 'MISSING_API_KEY');
+  }
+
+  const llm = await generateStructuredJson({
+    provider: 'auto',
+    images: [{ mimeType, data: base64Data }],
+    systemPrompt: `당신은 대한민국 최상위 UI/UX 아트 디렉터입니다. 첨부된 참고 랜딩/상세페이지 디자인 시안 이미지에서 오직 시각적 디자인 DNA(색상 팔레트, 타이포 분위기, 섹션 리듬)만 추출하세요. 원본 이미지의 상호·상품명·문구·인물은 절대 복사하지 마세요.
+반드시 아래 JSON 형식만 반환하세요:
+{
+  "baseStyle": "editorial" 또는 "modern",
+  "stageWidth": 860 또는 760,
+  "fontFamily": "Pretendard",
+  "dualWeight": true 또는 false,
+  "summary": "이 디자인의 색감·타이포·분위기 한 줄 요약 (한국어)",
+  "palette": {
+    "outer": "#hex (바깥 배경)",
+    "bg": "#hex (주 섹션 배경)",
+    "bg2": "#hex (교차 섹션 배경)",
+    "panel": "#hex (카드 표면색)",
+    "line": "#hex (테두리 선색)",
+    "fg": "#hex (주 본문 글자색)",
+    "muted": "#hex (보조 설명 글자색)",
+    "acc": "#hex (메인 포인트 색상)",
+    "accText": "#hex (가독성 좋은 포인트 텍스트색)",
+    "gold": "#hex (하이라이트 강조색)",
+    "deepBg": "#hex (어두운 포인트 배너 배경)",
+    "invBg": "#hex (다크 반전 섹션 배경)",
+    "ctaBg": "#hex (CTA 버튼 배경색)",
+    "ctaFg": "#hex (CTA 버튼 글자색)"
+  },
+  "sectionBlueprint": ["hero","intro","problem","story","summary","point","howto","comparison","detail","faq","spec","cta"]
+}`,
+    userPrompt: `이 참고 디자인 이미지의 실제 색감(배경색, 다크 섹션색, 포인트 컬러, 버튼색)과 레이아웃 흐름을 정밀하게 추출해 주세요.${sourceHint ? ` (참고 출처 메모: ${sourceHint.slice(0, 120)})` : ''}`
+  });
+
+  const d = llm.data || {};
+  const baseStyle = d.baseStyle === 'modern' ? 'modern' : 'editorial';
+  const defaultPal = baseStyle === 'editorial'
+    ? {
+        outer: '#e9dfd1', bg: '#f6efe4', bg2: '#eee3d3', panel: '#fbf6ee', line: '#dccfbc',
+        fg: '#2b2119', muted: '#76675a', acc: '#c8a96a', accText: '#74623d', gold: '#c8a96a',
+        deepBg: '#22382b', invBg: '#2b2119', ctaBg: '#c8a96a', ctaFg: '#211912'
+      }
+    : {
+        outer: '#eef3fa', bg: '#ffffff', bg2: '#f4f7fb', panel: '#ffffff', line: '#dbe4f0',
+        fg: '#0f172a', muted: '#475569', acc: '#2563eb', accText: '#1d4ed8', gold: '#f5c451',
+        deepBg: '#13294b', invBg: '#0f172a', ctaBg: '#2563eb', ctaFg: '#ffffff'
+      };
+  const palette = { ...defaultPal };
+  if (d.palette && typeof d.palette === 'object') {
+    for (const k of Object.keys(palette)) {
+      const valid = expandHex(d.palette[k]);
+      if (valid) palette[k] = valid;
+    }
+  }
+  const allowed = new Set(['hero', 'intro', 'problem', 'story', 'summary', 'point', 'detail', 'comparison', 'price', 'scene', 'howto', 'process', 'faq', 'spec', 'policy', 'cta']);
+  let sectionBlueprint = Array.isArray(d.sectionBlueprint) ? d.sectionBlueprint.filter(t => allowed.has(t)).slice(0, 20) : [];
+  if (sectionBlueprint.length < 5) {
+    sectionBlueprint = ['hero', 'intro', 'problem', 'story', 'summary', 'point', 'howto', 'comparison', 'detail', 'faq', 'spec', 'cta'];
+  }
+  sectionBlueprint[0] = 'hero';
+  sectionBlueprint[sectionBlueprint.length - 1] = 'cta';
+
+  return {
+    ok: true,
+    sourceType: 'image',
+    provider: llm.provider,
+    model: llm.model,
+    designProfile: {
+      sourceUrl: sourceHint || 'uploaded-reference-image',
+      baseStyle,
+      stageWidth: Number(d.stageWidth) >= 640 && Number(d.stageWidth) <= 960 ? Number(d.stageWidth) : 860,
+      fontFamily: d.fontFamily || 'Pretendard',
+      dualWeight: d.dualWeight !== undefined ? Boolean(d.dualWeight) : baseStyle === 'editorial',
+      palette,
+      sectionBlueprint,
+      summary: String(d.summary || '업로드한 참고 이미지에서 추출한 맞춤 디자인').slice(0, 140),
+      analyzedAt: new Date().toISOString()
+    }
+  };
+}

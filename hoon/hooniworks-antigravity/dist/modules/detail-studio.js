@@ -216,11 +216,21 @@ const hwDetailStudio = {
               </select>
             </div>
           </div>
-          <div class="mk-field" style="margin-bottom:0">
-            <label>참고 디자인 URL (선택 · 예: https://sono-partners.com/products/happy450-mili-new)</label>
+          <div class="mk-field" style="margin-bottom:8px">
+            <label>참고 디자인 URL (선택 · 공개 웹페이지 예: https://sono-partners.com/products/happy450-mili-new)</label>
             <div style="display:flex;gap:8px">
               <input id="dpRefDesignUrl" type="url" placeholder="따라 만들고 싶은 상세페이지 주소를 넣고 [디자인 분석]을 누르세요">
-              <button class="btn primary" type="button" id="dpAnalyzeDesignBtn">디자인 분석</button>
+              <button class="btn primary" type="button" id="dpAnalyzeDesignBtn">URL 분석</button>
+            </div>
+          </div>
+          <div id="dpRefImgZone" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1.5px dashed #c8bdf0;border-radius:10px;background:#fff">
+            <div style="font-size:12.5px;color:#4a4366">
+              <b>Behance · Pinterest · 스마트스토어처럼 접근 차단(403)되는 사이트는?</b><br>
+              <span style="color:#6d6685">시안 화면을 캡처해서 <b>Ctrl+V 붙여넣기</b>하거나 이미지 파일을 올리면 Vision AI가 색감·구조를 그대로 분석합니다.</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px">
+              <input id="dpRefDesignFile" type="file" accept="image/png,image/jpeg,image/webp" style="display:none">
+              <button class="btn sm" type="button" id="dpRefDesignFileBtn">캡처 이미지 업로드</button>
             </div>
           </div>
           <div id="dpDesignPreviewBox" style="margin-top:10px"></div>
@@ -284,6 +294,92 @@ const hwDetailStudio = {
 
     hwMarketing.openModal(html, {
       onMount: (el) => {
+        const renderDesignProfileResult = (dp, sourceLabel) => {
+          const box = el.querySelector('#dpDesignPreviewBox');
+          analyzedDesign = dp;
+          if (analyzedDesign?.baseStyle) {
+            el.querySelector('#dpStyle').value = analyzedDesign.baseStyle;
+          }
+          const pal = analyzedDesign?.palette || {};
+          const swatches = [['배경', pal.bg], ['교차', pal.bg2], ['다크', pal.invBg], ['강조', pal.acc], ['딥', pal.deepBg]]
+            .filter(([, c]) => c)
+            .map(([lbl, c]) => `<span style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:#fff;border:1px solid #e2deec;font-size:11.5px"><i style="width:12px;height:12px;border-radius:50%;background:${esc(c)};border:1px solid rgba(0,0,0,.15);display:inline-block"></i>${lbl} <code>${esc(c)}</code></span>`).join('');
+          const bp = (analyzedDesign?.sectionBlueprint || []).map(b => b.toUpperCase()).join(' → ');
+          box.innerHTML = `
+            <div class="mk-notice" style="background:#fff;border-color:#cbbdf5">
+              <div style="font-weight:800;color:#2b224a;margin-bottom:6px">✓ ${esc(sourceLabel)} 디자인 DNA 추출 완료: ${esc(analyzedDesign.summary || '')}</div>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">${swatches}</div>
+              <div style="font-size:11.5px;color:#5a556a"><b>감지된 섹션 구조 (${(analyzedDesign.sectionBlueprint || []).length}장):</b> ${esc(bp)}</div>
+            </div>`;
+        };
+
+        const compressImageToDataUrl = (file) => new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error('이미지 파일을 읽지 못했습니다.'));
+          reader.onload = () => {
+            const img = new Image();
+            img.onerror = () => resolve(reader.result);
+            img.onload = () => {
+              const maxSide = 1600;
+              let w = img.width, h = img.height;
+              if (w > maxSide || h > maxSide) {
+                const ratio = Math.min(maxSide / w, maxSide / h);
+                w = Math.round(w * ratio);
+                h = Math.round(h * ratio);
+              }
+              const canvas = document.createElement('canvas');
+              canvas.width = w; canvas.height = h;
+              canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+              resolve(canvas.toDataURL('image/jpeg', 0.86));
+            };
+            img.src = reader.result;
+          };
+          reader.readAsDataURL(file);
+        });
+
+        const analyzeDesignImageFile = async (file) => {
+          const box = el.querySelector('#dpDesignPreviewBox');
+          const btn = el.querySelector('#dpRefDesignFileBtn');
+          if (!file) return;
+          btn.disabled = true;
+          btn.textContent = 'Vision AI 분석 중...';
+          box.innerHTML = `<div class="mk-notice">참고 디자인 이미지를 Vision AI로 분석하고 있습니다...</div>`;
+          try {
+            const dataUrl = await compressImageToDataUrl(file);
+            const r = await hwMarketing.api('/analyze-design', {
+              method: 'POST',
+              body: { imageDataUrl: dataUrl, url: el.querySelector('#dpRefDesignUrl').value.trim() }
+            });
+            renderDesignProfileResult(r.designProfile, '캡처 이미지(Vision AI)');
+            toast('참고 이미지에서 디자인 DNA를 추출했습니다!');
+          } catch (err) {
+            analyzedDesign = null;
+            box.innerHTML = `<div class="mk-notice err">이미지 디자인 분석 실패: ${esc(err.message)}</div>`;
+          } finally {
+            btn.disabled = false;
+            btn.textContent = '캡처 이미지 업로드';
+          }
+        };
+
+        el.querySelector('#dpRefDesignFileBtn')?.addEventListener('click', () => {
+          el.querySelector('#dpRefDesignFile')?.click();
+        });
+        el.querySelector('#dpRefDesignFile')?.addEventListener('change', (e) => {
+          const file = e.target.files?.[0];
+          if (file) analyzeDesignImageFile(file);
+        });
+        el.addEventListener('paste', (e) => {
+          const items = Array.from(e.clipboardData?.items || []);
+          const imgItem = items.find(it => it.type && it.type.startsWith('image/'));
+          if (imgItem) {
+            const file = imgItem.getAsFile();
+            if (file) {
+              e.preventDefault();
+              analyzeDesignImageFile(file);
+            }
+          }
+        });
+
         el.querySelector('#dpAnalyzeDesignBtn')?.addEventListener('click', async () => {
           const btn = el.querySelector('#dpAnalyzeDesignBtn');
           const refUrl = el.querySelector('#dpRefDesignUrl').value.trim();
@@ -296,28 +392,17 @@ const hwDetailStudio = {
               method: 'POST',
               body: { url: refUrl }
             });
-            analyzedDesign = r.designProfile;
-            if (analyzedDesign?.baseStyle) {
-              el.querySelector('#dpStyle').value = analyzedDesign.baseStyle;
-            }
-            const pal = analyzedDesign?.palette || {};
-            const swatches = [['배경', pal.bg], ['교차', pal.bg2], ['다크', pal.invBg], ['강조', pal.acc], ['딥', pal.deepBg]]
-              .filter(([, c]) => c)
-              .map(([lbl, c]) => `<span style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:#fff;border:1px solid #e2deec;font-size:11.5px"><i style="width:12px;height:12px;border-radius:50%;background:${esc(c)};border:1px solid rgba(0,0,0,.15);display:inline-block"></i>${lbl} <code>${esc(c)}</code></span>`).join('');
-            const bp = (analyzedDesign?.sectionBlueprint || []).map(b => b.toUpperCase()).join(' → ');
-            box.innerHTML = `
-              <div class="mk-notice" style="background:#fff;border-color:#cbbdf5">
-                <div style="font-weight:800;color:#2b224a;margin-bottom:6px">✓ 참고 디자인 DNA 추출 완료: ${esc(analyzedDesign.summary || '')}</div>
-                <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">${swatches}</div>
-                <div style="font-size:11.5px;color:#5a556a"><b>감지된 섹션 구조 (${(analyzedDesign.sectionBlueprint || []).length}장):</b> ${esc(bp)}</div>
-              </div>`;
+            renderDesignProfileResult(r.designProfile, '참고 URL');
             toast('참고 URL의 디자인과 섹션 구조를 분석했습니다!');
           } catch (err) {
             analyzedDesign = null;
-            box.innerHTML = `<div class="mk-notice err">디자인 분석 실패: ${esc(err.message)}</div>`;
+            const hint = /403|401|차단/.test(err.message)
+              ? '<br><b>해결 방법:</b> Behance·Pinterest·스마트스토어 등은 서버 직접 접근을 차단합니다. 해당 페이지를 캡처해 위 점선 영역에서 <b>Ctrl+V 붙여넣기</b> 또는 <b>[캡처 이미지 업로드]</b>를 사용해 주세요!'
+              : '';
+            box.innerHTML = `<div class="mk-notice err">디자인 분석 실패: ${esc(err.message)}${hint}</div>`;
           } finally {
             btn.disabled = false;
-            btn.textContent = '디자인 분석';
+            btn.textContent = 'URL 분석';
           }
         });
 
