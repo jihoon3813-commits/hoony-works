@@ -238,9 +238,19 @@ const hwDetailStudio = {
           <label>추가 내용 (줄 시작 <code># 주제</code>마다 별도 장으로 분리)</label>
           <textarea id="dpCustom" placeholder="# 보관 방법&#10;서늘한 곳에 보관하세요."></textarea>
         </div>
+        <div style="display:flex;flex-wrap:wrap;gap:16px;padding:12px 14px;border-radius:12px;background:#f7f5fc;border:1px solid #e4dff2;font-size:13px">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:700;color:#2b2540">
+            <input type="checkbox" id="dpAutoAiPlan" checked>
+            <span>만들기와 동시에 AI 카피·기획안 자동 작성 (빠나나AI 스타일)</span>
+          </label>
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;color:#5a556a">
+            <input type="checkbox" id="dpUseSourceImgs">
+            <span>원본 사이트 사진 자동 삽입 (글자 있는 배너는 비추천)</span>
+          </label>
+        </div>
       </div>
       <div class="mk-dialog-foot">
-        <span style="font-size:12px;color:#625f70">생성 API 호출 없이 초안 기획을 먼저 만들고, 각 장별 AI 생성·편집이 가능합니다.</span>
+        <span style="font-size:12px;color:#625f70">AI 카피 자동 작성 후 편집기에서 [AI 사진 일괄 생성]을 누르면 글자 없는 화보 사진까지 채워집니다.</span>
         <div class="flex" style="gap:8px">
           <button class="btn ghost" data-mk-close>취소</button>
           <button class="mk-cta-yellow" id="dpCreateBtn">이 기획으로 만들기</button>
@@ -280,10 +290,15 @@ const hwDetailStudio = {
         el.querySelector('#dpCreateBtn')?.addEventListener('click', async () => {
           const name = el.querySelector('#dpName').value.trim();
           if (!name) { toast('상품명을 입력해 주세요.'); return; }
+          const btn = el.querySelector('#dpCreateBtn');
           const style = el.querySelector('#dpStyle').value;
           const lengthCount = Number(el.querySelector('#dpLength').value) || 10;
           const features = el.querySelector('#dpFeatures').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
           const components = el.querySelector('#dpComponents').value.split(',').map(s => s.trim()).filter(Boolean);
+          const autoAiPlan = Boolean(el.querySelector('#dpAutoAiPlan')?.checked);
+          const useSourceImgs = Boolean(el.querySelector('#dpUseSourceImgs')?.checked);
+          btn.disabled = true;
+          btn.textContent = autoAiPlan ? 'AI 기획안 생성 중...' : '프로젝트 생성 중...';
           try {
             const created = await hwMarketing.api('/projects', {
               method: 'POST',
@@ -299,16 +314,29 @@ const hwDetailStudio = {
                   features,
                   components,
                   price: el.querySelector('#dpPrice').value.trim(),
-                  ctaText: el.querySelector('#dpCtaText').value.trim() || '지금 확인하기',
+                  ctaText: el.querySelector('#dpCtaText').value.trim() || '지금 상담 신청하기',
                   ctaUrl: el.querySelector('#dpUrl').value.trim(),
                   customTopics: el.querySelector('#dpCustom').value.trim(),
-                  images: (hwMarketing.lastImport?.imageCandidates || []).slice(0, 3).map(i => i.url)
+                  images: useSourceImgs ? (hwMarketing.lastImport?.imageCandidates || []).slice(0, 4).map(i => i.url) : []
                 }
               }
             });
+            if (autoAiPlan) {
+              try {
+                await hwMarketing.api(`/projects/${encodeURIComponent(created.project.projectId)}/jobs`, {
+                  method: 'POST',
+                  body: { action: 'plan' }
+                });
+                toast('AI 카피·기획안을 자동 생성했습니다!');
+              } catch (aiErr) {
+                toast('초안 생성 완료 (AI 기획 생략: ' + aiErr.message + ')');
+              }
+            }
             await this.ensureLoaded(true);
             this.openEditor(created.project.projectId);
           } catch (err) {
+            btn.disabled = false;
+            btn.textContent = '이 기획으로 만들기';
             toast('프로젝트 생성 실패: ' + err.message);
           }
         });
@@ -321,55 +349,32 @@ const hwDetailStudio = {
       const res = await hwMarketing.api(`/projects/${encodeURIComponent(projectId)}`);
       const project = res.project;
       let activeIdx = 0;
+      const wsEnc = encodeURIComponent(hwMarketing.wsId());
+      const pidEnc = encodeURIComponent(project.projectId);
 
-      const renderPreviewCard = (n, i) => {
-        const esc = hwMarketing.esc;
-        const p = n.payload || {};
-        const isModern = project.style === 'modern';
-        const isInv = !isModern && ['problem', 'detail', 'scene', 'howto'].includes(n.type);
-        const isCta = n.type === 'cta';
-        const cls = isCta ? (isModern ? 'cta-modern' : 'cta-editorial') : (isInv ? 'inv' : (i % 2 === 1 ? 'alt' : ''));
-        const chips = Array.isArray(p.chips) ? p.chips.filter(Boolean) : [];
-        const rows = Array.isArray(p.rows) ? p.rows.filter(r => r && (r.key || r.value)) : [];
-        const media = p.imageUrl
-          ? `<img class="mk-dp-media" src="${esc(p.imageUrl)}" alt="${esc(p.title || '')}">`
-          : (['hero', 'story', 'point', 'detail'].includes(n.type)
-              ? `<div class="mk-dp-placeholder"><strong>대표 사진 자리</strong><span>우측 [사진 생성] 또는 이미지 URL 입력</span></div>`
-              : '');
-        return `
-          <div class="mk-sec-preview ${cls} ${i === activeIdx ? 'active' : ''}" data-idx="${i}">
-            <span class="mk-sec-num">${i + 1}</span>
-            <div class="mk-dp-inner">
-              ${p.label ? `<div class="mk-dp-lab">${esc(p.label)}</div>` : ''}
-              ${n.type === 'hero'
-                ? `<h3 class="mk-dp-h1 ${isModern ? 'modern' : 'editorial'}">${esc(p.title || '')}${p.emphasis ? ` <em>${esc(p.emphasis)}</em>` : ''}</h3>`
-                : `<h4 class="mk-dp-h2">${esc(p.title || '')}${p.emphasis ? ` <em>${esc(p.emphasis)}</em>` : ''}</h4>`}
-              ${p.body ? `<p class="mk-dp-body">${esc(p.body)}</p>` : ''}
-              ${chips.length ? `<div class="mk-dp-chips">${chips.map(c => `<span class="mk-dp-chip">${esc(typeof c === 'string' ? c : `${c.label || ''} ${c.value || ''}`)}</span>`).join('')}</div>` : ''}
-              ${rows.length ? `<div class="mk-dp-grid">${rows.map(r => `<div class="mk-dp-card"><strong>${esc(r.key || r.title || '')}</strong><span>${esc(r.value || r.text || '')}</span></div>`).join('')}</div>` : ''}
-              ${isCta ? `<div class="mk-dp-cta-btn ${isModern ? 'modern' : 'editorial'}">${esc(p.ctaText || '지금 확인하기')} →</div>` : ''}
-            </div>
-            ${media}
-          </div>`;
+      const getPreviewSrc = () => `/api/workspaces/${wsEnc}/marketing/projects/${pidEnc}/preview-html?editor=1&v=${project.headVersion}&t=${Date.now()}`;
+
+      const reloadIframe = (el) => {
+        const frame = el.querySelector('#dpPreviewFrame');
+        if (frame) frame.src = getPreviewSrc();
+        const countEl = el.querySelector('#dpImgCounter');
+        if (countEl) {
+          const ready = (project.nodes || []).filter(n => n.payload?.imageUrl).length;
+          countEl.textContent = `사진 ${ready}/${(project.nodes || []).length} · ${project.style === 'modern' ? '모던' : '에디토리얼'} · v${project.headVersion}`;
+        }
       };
 
-      const renderInside = (el) => {
+      const saveQuiet = async () => {
+        const saved = await hwMarketing.api(`/projects/${pidEnc}`, {
+          method: 'PATCH',
+          body: { expectedVersion: project.headVersion, style: project.style, nodes: project.nodes }
+        });
+        Object.assign(project, saved.project);
+      };
+
+      const renderRight = (el) => {
         const nodes = project.nodes || [];
         const esc = hwMarketing.esc;
-        const isModern = project.style === 'modern';
-        const acc = project.settings?.accentColor || (isModern ? '#f29a1f' : '#7fb7c4');
-        const accText = isModern ? '#9e671a' : '#3a717e';
-        const imgReady = nodes.filter(n => n.payload?.imageUrl).length;
-
-        el.querySelector('#dpEditLeft').innerHTML = `
-          <div class="mk-stage-frame" style="--dp-acc:${esc(acc)};--dp-acc-text:${esc(accText)}">
-            ${nodes.map((n, i) => renderPreviewCard(n, i)).join('')}
-          </div>
-          <div class="mk-dp-footbar" style="margin-top:10px;border-radius:10px">
-            <span>사진 ${imgReady}/${nodes.length} · ${isModern ? '모던' : '에디토리얼'}</span>
-            <span>좌측 장을 누르면 우측 폼으로 이동</span>
-          </div>`;
-
         el.querySelector('#dpEditRight').innerHTML = nodes.map((n, i) => {
           const p = n.payload || {};
           const chipStr = Array.isArray(p.chips) ? p.chips.map(c => typeof c === 'string' ? c : `${c.label || ''} ${c.value || ''}`.trim()).join(', ') : '';
@@ -381,86 +386,73 @@ const hwDetailStudio = {
                 ${!n.locked && i > 1 ? `<button class="btn ghost" style="padding:4px 8px;font-size:12px" data-move="${i}:-1">↑</button>` : ''}
                 ${!n.locked && i < nodes.length - 2 ? `<button class="btn ghost" style="padding:4px 8px;font-size:12px" data-move="${i}:1">↓</button>` : ''}
                 <button class="btn ghost" style="padding:4px 8px;font-size:12px" data-clear-img="${i}">사진 비우기</button>
-                <button class="btn primary" style="padding:4px 10px;font-size:12px" data-gen-sec="${esc(n.nodeId)}">사진 생성</button>
+                <button class="btn primary" style="padding:4px 10px;font-size:12px" data-gen-sec="${esc(n.nodeId)}">AI 사진 생성</button>
               </div>
             </div>
             <div class="mk-form-grid" style="margin-bottom:8px">
               <div class="mk-field" style="margin-bottom:0">
-                <label>라벨 (Eyebrow)</label>
+                <label>라벨 (영문 Eyebrow)</label>
                 <input data-edit="${i}:label" value="${esc(p.label || '')}">
               </div>
               <div class="mk-field" style="margin-bottom:0">
-                <label>칩 (쉼표 구분)</label>
-                <input data-edit-chips="${i}" placeholder="예: 겹 120, 필링 9종" value="${esc(chipStr)}">
+                <label>핵심 수치 (Metric, 선택)</label>
+                <input data-edit="${i}:metric" placeholder="예: 120겹 / 100% / 8종" value="${esc(p.metric || '')}">
               </div>
             </div>
             <div class="mk-form-grid" style="margin-bottom:8px">
               <div class="mk-field" style="margin-bottom:0">
-                <label>큰 제목</label>
+                <label>도입 제목 (1줄 · Light 300)</label>
                 <input data-edit="${i}:title" value="${esc(p.title || '')}">
               </div>
               <div class="mk-field" style="margin-bottom:0">
-                <label>강조 제목 (색상/굵기)</label>
+                <label>강조 제목 (2줄 · Black 900)</label>
                 <input data-edit="${i}:emphasis" value="${esc(p.emphasis || '')}">
               </div>
             </div>
             <div class="mk-field" style="margin-bottom:8px">
               <label>본문 설명</label>
-              <textarea data-edit="${i}:body" style="min-height:54px">${esc(p.body || '')}</textarea>
+              <textarea data-edit="${i}:body" style="min-height:52px">${esc(p.body || '')}</textarea>
             </div>
-            <div class="mk-field" style="margin-bottom:0">
-              <label>이미지 URL (직접 교체 가능)</label>
-              <input data-edit="${i}:imageUrl" placeholder="https://... (비워두면 AI 사진 생성 자리)" value="${esc(p.imageUrl || '')}">
+            <div class="mk-form-grid" style="margin-bottom:0">
+              <div class="mk-field" style="margin-bottom:0">
+                <label>칩 (짧은 단어, 쉼표 구분)</label>
+                <input data-edit-chips="${i}" placeholder="예: 120겹, 필링 9종" value="${esc(chipStr)}">
+              </div>
+              <div class="mk-field" style="margin-bottom:0">
+                <label>이미지 URL (직접 교체)</label>
+                <input data-edit="${i}:imageUrl" placeholder="비워두고 [AI 사진 생성]" value="${esc(p.imageUrl || '')}">
+              </div>
             </div>
           </div>`;
         }).join('');
 
-        el.querySelectorAll('[data-idx]').forEach(p => {
-          p.addEventListener('click', () => {
-            activeIdx = Number(p.dataset.idx);
-            el.querySelectorAll('#dpEditLeft [data-idx]').forEach(c => c.classList.toggle('active', Number(c.dataset.idx) === activeIdx));
-            el.querySelectorAll('#dpEditRight [data-card]').forEach(c => c.classList.toggle('active', Number(c.dataset.card) === activeIdx));
-            el.querySelector(`[data-card="${activeIdx}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          });
-        });
-        const refreshSinglePreview = (idx) => {
-          const leftCard = el.querySelector(`#dpEditLeft [data-idx="${idx}"]`);
-          if (!leftCard) return;
-          const tmp = document.createElement('div');
-          tmp.innerHTML = renderPreviewCard(project.nodes[idx], idx).trim();
-          leftCard.replaceWith(tmp.firstElementChild);
-        };
         el.querySelectorAll('[data-edit]').forEach(inp => {
           inp.addEventListener('input', () => {
             const [idx, key] = inp.dataset.edit.split(':');
             const node = project.nodes[Number(idx)];
-            if (node) {
-              node.payload[key] = inp.value;
-              refreshSinglePreview(Number(idx));
-            }
+            if (node) node.payload[key] = inp.value;
           });
         });
         el.querySelectorAll('[data-edit-chips]').forEach(inp => {
           inp.addEventListener('input', () => {
             const idx = Number(inp.dataset.editChips);
             const node = project.nodes[idx];
-            if (node) {
-              node.payload.chips = inp.value.split(',').map(s => s.trim()).filter(Boolean);
-              refreshSinglePreview(idx);
-            }
+            if (node) node.payload.chips = inp.value.split(',').map(s => s.trim()).filter(Boolean);
           });
         });
         el.querySelectorAll('[data-clear-img]').forEach(btn => {
-          btn.addEventListener('click', () => {
+          btn.addEventListener('click', async () => {
             const idx = Number(btn.dataset.clearImg);
             if (project.nodes[idx]) {
               project.nodes[idx].payload.imageUrl = '';
-              renderInside(el);
+              await saveQuiet();
+              renderRight(el);
+              reloadIframe(el);
             }
           });
         });
         el.querySelectorAll('[data-move]').forEach(btn => {
-          btn.addEventListener('click', () => {
+          btn.addEventListener('click', async () => {
             const [idxStr, dirStr] = btn.dataset.move.split(':');
             const idx = Number(idxStr), next = idx + Number(dirStr);
             if (next < 1 || next >= project.nodes.length - 1) return;
@@ -468,26 +460,30 @@ const hwDetailStudio = {
             project.nodes[idx] = project.nodes[next];
             project.nodes[next] = tmp;
             activeIdx = next;
-            renderInside(el);
+            await saveQuiet();
+            renderRight(el);
+            reloadIframe(el);
           });
         });
         el.querySelectorAll('[data-gen-sec]').forEach(btn => {
           btn.addEventListener('click', async () => {
             const nodeId = btn.dataset.genSec;
+            const imgProvider = el.querySelector('#dpImgProvider')?.value || 'Google';
             btn.disabled = true;
             btn.textContent = '생성 중...';
             try {
-              const r = await hwMarketing.api(`/projects/${encodeURIComponent(project.projectId)}/jobs`, {
+              const r = await hwMarketing.api(`/projects/${pidEnc}/jobs`, {
                 method: 'POST',
-                body: { action: 'section', targetIds: [nodeId] }
+                body: { action: 'section', targetIds: [nodeId], provider: imgProvider }
               });
               Object.assign(project, r.project);
-              renderInside(el);
-              toast('섹션 이미지를 생성했습니다.');
+              renderRight(el);
+              reloadIframe(el);
+              toast(`AI 화보 사진을 생성했습니다 (${r.job?.model || imgProvider}).`);
             } catch (err) {
               toast(err.message);
               btn.disabled = false;
-              btn.textContent = '사진 생성';
+              btn.textContent = 'AI 사진 생성';
             }
           });
         });
@@ -495,96 +491,129 @@ const hwDetailStudio = {
 
       const html = `
         <div class="mk-dialog-head">
-          <div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
             <strong>${hwMarketing.esc(project.title)}</strong>
-            <span class="mk-pill" style="margin-left:8px">${project.style === 'modern' ? '모던' : '에디토리얼'} · ${(project.nodes || []).length}장 · v${project.headVersion}</span>
+            <select id="dpStyleSwitch" style="border:1px solid #d5d0e3;border-radius:8px;padding:4px 8px;font-size:12px;font-weight:700">
+              <option value="editorial" ${project.style !== 'modern' ? 'selected' : ''}>에디토리얼 (아이보리·에스프레소·골드)</option>
+              <option value="modern" ${project.style === 'modern' ? 'selected' : ''}>모던 (네이비·아이스블루·골드)</option>
+            </select>
+            <select id="dpImgProvider" style="border:1px solid #d5d0e3;border-radius:8px;padding:4px 8px;font-size:12px;font-weight:700">
+              <option value="Google" selected>사진: Google Nano Banana 3</option>
+              <option value="OpenAI">사진: OpenAI GPT-Image</option>
+            </select>
           </div>
           <div class="flex" style="gap:6px;flex-wrap:wrap">
-            <button class="btn ghost" id="dpAiPlanBtn">AI 기획안 생성</button>
-            <button class="btn ghost" id="dpGenAllImgsBtn">빈 사진 일괄 생성</button>
-            <button class="btn ghost" id="dpFullViewBtn">전체 미리보기</button>
-            <button class="btn ghost" id="dpSaveBtn">변경 저장</button>
-            <button class="btn ghost" id="dpHtmlBtn">HTML 다운로드</button>
-            <button class="btn primary" id="dpZipBtn">ZIP 다운로드</button>
+            <button class="btn ghost" id="dpAiPlanBtn">AI 카피 다시 쓰기</button>
+            <button class="btn primary" id="dpGenAllImgsBtn" style="background:#2b2119;border-color:#2b2119">AI 사진 일괄 생성</button>
+            <button class="btn ghost" id="dpSaveBtn">변경 반영·저장</button>
+            <button class="btn ghost" id="dpFullViewBtn">새 탭 미리보기</button>
+            <button class="btn ghost" id="dpHtmlBtn">HTML</button>
+            <button class="btn primary" id="dpZipBtn">ZIP</button>
             <button class="icon-btn" data-mk-close>✕</button>
           </div>
         </div>
         <div class="mk-split">
-          <div class="mk-split-left" id="dpEditLeft"></div>
+          <div class="mk-split-left" style="padding:14px;display:flex;flex-direction:column;gap:8px">
+            <iframe id="dpPreviewFrame" src="${getPreviewSrc()}" style="flex:1;width:100%;border:0;border-radius:12px;background:#f6efe4"></iframe>
+            <div class="mk-dp-footbar" style="border-radius:10px">
+              <span id="dpImgCounter">사진 ${(project.nodes || []).filter(n => n.payload?.imageUrl).length}/${(project.nodes || []).length} · ${project.style === 'modern' ? '모던' : '에디토리얼'} · v${project.headVersion}</span>
+              <span>실제 860px 디자인 · 번호 클릭 시 우측 이동</span>
+            </div>
+          </div>
           <div class="mk-split-right" id="dpEditRight"></div>
         </div>`;
 
+      const onMsg = (ev) => {
+        if (ev.data?.type === 'hw-detail-select' && typeof ev.data.idx === 'number') {
+          activeIdx = ev.data.idx;
+          const modal = hwMarketing.modalEl;
+          if (!modal) return;
+          modal.querySelectorAll('#dpEditRight [data-card]').forEach(c => c.classList.toggle('active', Number(c.dataset.card) === activeIdx));
+          modal.querySelector(`#dpEditRight [data-card="${activeIdx}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      };
+      window.addEventListener('message', onMsg);
+
       hwMarketing.openModal(html, {
         onMount: (el) => {
-          renderInside(el);
+          renderRight(el);
+          el.querySelectorAll('[data-mk-close]').forEach(b => b.addEventListener('click', () => window.removeEventListener('message', onMsg)));
+
+          el.querySelector('#dpStyleSwitch')?.addEventListener('change', async (e) => {
+            project.style = e.target.value;
+            try {
+              await saveQuiet();
+              await this.ensureLoaded(true);
+              reloadIframe(el);
+              toast(`${project.style === 'modern' ? '모던' : '에디토리얼'} 디자인으로 전환했습니다.`);
+            } catch (err) { toast(err.message); }
+          });
+
           el.querySelector('#dpGenAllImgsBtn')?.addEventListener('click', async () => {
             const btn = el.querySelector('#dpGenAllImgsBtn');
-            const targets = (project.nodes || []).filter(n => !n.payload?.imageUrl && ['hero', 'story', 'point', 'detail', 'scene'].includes(n.type)).slice(0, 6);
+            const imgProvider = el.querySelector('#dpImgProvider')?.value || 'Google';
+            const targets = (project.nodes || []).filter(n => !n.payload?.imageUrl && ['hero', 'story', 'point', 'detail', 'scene', 'cta'].includes(n.type)).slice(0, 6);
             if (!targets.length) { toast('생성할 빈 사진 섹션이 없습니다.'); return; }
-            if (!confirm(`${targets.length}개 섹션의 AI 상업 사진을 순서대로 생성할까요? (이미지 API 비용 발생)`)) return;
             btn.disabled = true;
             let okCount = 0;
             for (let i = 0; i < targets.length; i++) {
-              btn.textContent = `사진 생성 (${i + 1}/${targets.length})`;
+              btn.textContent = `AI 사진 생성 (${i + 1}/${targets.length})`;
               try {
-                const r = await hwMarketing.api(`/projects/${encodeURIComponent(project.projectId)}/jobs`, {
+                const r = await hwMarketing.api(`/projects/${pidEnc}/jobs`, {
                   method: 'POST',
-                  body: { action: 'section', targetIds: [targets[i].nodeId] }
+                  body: { action: 'section', targetIds: [targets[i].nodeId], provider: imgProvider }
                 });
                 Object.assign(project, r.project);
                 okCount++;
-                renderInside(el);
+                renderRight(el);
+                reloadIframe(el);
               } catch (err) {
-                toast(`섹션 생성 실패: ${err.message}`);
+                toast(`사진 생성 오류: ${err.message}`);
                 break;
               }
             }
             btn.disabled = false;
-            btn.textContent = '빈 사진 일괄 생성';
-            if (okCount) toast(`${okCount}장의 AI 사진을 생성했습니다.`);
+            btn.textContent = 'AI 사진 일괄 생성';
+            if (okCount) toast(`${okCount}장의 AI 화보 사진을 생성했습니다.`);
           });
+
           el.querySelector('#dpFullViewBtn')?.addEventListener('click', async () => {
             try {
-              await hwMarketing.api(`/projects/${encodeURIComponent(project.projectId)}`, {
-                method: 'PATCH',
-                body: { expectedVersion: project.headVersion, nodes: project.nodes }
-              }).then(s => Object.assign(project, s.project));
-              const r = await hwMarketing.api(`/projects/${encodeURIComponent(project.projectId)}/export`, {
-                method: 'POST',
-                body: { variant: 'html' }
-              });
-              window.open(r.downloadUrl, '_blank', 'noopener');
+              await saveQuiet();
+              window.open(`/api/workspaces/${wsEnc}/marketing/projects/${pidEnc}/preview-html?v=${project.headVersion}`, '_blank', 'noopener');
             } catch (err) { toast(err.message); }
           });
+
           el.querySelector('#dpSaveBtn')?.addEventListener('click', async () => {
             try {
-              const saved = await hwMarketing.api(`/projects/${encodeURIComponent(project.projectId)}`, {
-                method: 'PATCH',
-                body: { expectedVersion: project.headVersion, nodes: project.nodes }
-              });
-              Object.assign(project, saved.project);
+              await saveQuiet();
               await this.ensureLoaded(true);
-              renderInside(el);
-              toast('저장되었습니다 (유료 API 호출 없음).');
+              reloadIframe(el);
+              toast('저장하고 미리보기에 반영했습니다 (유료 API 호출 없음).');
             } catch (err) { toast(err.message); }
           });
+
           el.querySelector('#dpAiPlanBtn')?.addEventListener('click', async () => {
             const btn = el.querySelector('#dpAiPlanBtn');
-            btn.disabled = true; btn.textContent = '기획 중...';
+            btn.disabled = true; btn.textContent = 'AI 기획 중...';
             try {
-              const r = await hwMarketing.api(`/projects/${encodeURIComponent(project.projectId)}/jobs`, {
+              const r = await hwMarketing.api(`/projects/${pidEnc}/jobs`, {
                 method: 'POST',
                 body: { action: 'plan' }
               });
               Object.assign(project, r.project);
-              renderInside(el);
-              toast('AI 기획안을 반영했습니다.');
+              await this.ensureLoaded(true);
+              renderRight(el);
+              reloadIframe(el);
+              toast('AI 카피·기획안을 새로 생성했습니다.');
             } catch (err) { toast(err.message); }
-            finally { btn.disabled = false; btn.textContent = 'AI 기획안 생성'; }
+            finally { btn.disabled = false; btn.textContent = 'AI 카피 다시 쓰기'; }
           });
+
           el.querySelector('#dpHtmlBtn')?.addEventListener('click', async () => {
             try {
-              const r = await hwMarketing.api(`/projects/${encodeURIComponent(project.projectId)}/export`, {
+              await saveQuiet();
+              const r = await hwMarketing.api(`/projects/${pidEnc}/export`, {
                 method: 'POST',
                 body: { variant: 'html' }
               });
@@ -592,9 +621,11 @@ const hwDetailStudio = {
               toast('애니메이션 HTML을 내려받았습니다.');
             } catch (err) { toast(err.message); }
           });
+
           el.querySelector('#dpZipBtn')?.addEventListener('click', async () => {
             try {
-              const r = await hwMarketing.api(`/projects/${encodeURIComponent(project.projectId)}/export`, {
+              await saveQuiet();
+              const r = await hwMarketing.api(`/projects/${pidEnc}/export`, {
                 method: 'POST',
                 body: { variant: 'zip' }
               });
