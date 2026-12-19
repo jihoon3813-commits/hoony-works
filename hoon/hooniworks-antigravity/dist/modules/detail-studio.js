@@ -496,6 +496,7 @@ const hwDetailStudio = {
           </div>
           <div class="flex" style="gap:6px;flex-wrap:wrap">
             <button class="btn ghost" id="dpAiPlanBtn">AI 기획안 생성</button>
+            <button class="btn ghost" id="dpGenAllImgsBtn">빈 사진 일괄 생성</button>
             <button class="btn ghost" id="dpFullViewBtn">전체 미리보기</button>
             <button class="btn ghost" id="dpSaveBtn">변경 저장</button>
             <button class="btn ghost" id="dpHtmlBtn">HTML 다운로드</button>
@@ -511,6 +512,32 @@ const hwDetailStudio = {
       hwMarketing.openModal(html, {
         onMount: (el) => {
           renderInside(el);
+          el.querySelector('#dpGenAllImgsBtn')?.addEventListener('click', async () => {
+            const btn = el.querySelector('#dpGenAllImgsBtn');
+            const targets = (project.nodes || []).filter(n => !n.payload?.imageUrl && ['hero', 'story', 'point', 'detail', 'scene'].includes(n.type)).slice(0, 6);
+            if (!targets.length) { toast('생성할 빈 사진 섹션이 없습니다.'); return; }
+            if (!confirm(`${targets.length}개 섹션의 AI 상업 사진을 순서대로 생성할까요? (이미지 API 비용 발생)`)) return;
+            btn.disabled = true;
+            let okCount = 0;
+            for (let i = 0; i < targets.length; i++) {
+              btn.textContent = `사진 생성 (${i + 1}/${targets.length})`;
+              try {
+                const r = await hwMarketing.api(`/projects/${encodeURIComponent(project.projectId)}/jobs`, {
+                  method: 'POST',
+                  body: { action: 'section', targetIds: [targets[i].nodeId] }
+                });
+                Object.assign(project, r.project);
+                okCount++;
+                renderInside(el);
+              } catch (err) {
+                toast(`섹션 생성 실패: ${err.message}`);
+                break;
+              }
+            }
+            btn.disabled = false;
+            btn.textContent = '빈 사진 일괄 생성';
+            if (okCount) toast(`${okCount}장의 AI 사진을 생성했습니다.`);
+          });
           el.querySelector('#dpFullViewBtn')?.addEventListener('click', async () => {
             try {
               await hwMarketing.api(`/projects/${encodeURIComponent(project.projectId)}`, {

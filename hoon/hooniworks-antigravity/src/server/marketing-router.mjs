@@ -57,21 +57,27 @@ function buildDefaultDetailNodes(sample, lengthCount = 10, productFields = {}, b
   const detailImg = imgs[3] || '';
 
   const cleanTitle = String(name).split('|')[0].trim();
+  const makeShortChip = (str, fallback) => {
+    const first = String(str || '').split(/[,·/()]/)[0].trim();
+    const words = first.split(/\s+/).slice(0, 2).join(' ');
+    return words.length >= 2 && words.length <= 12 ? words : fallback;
+  };
+  const chips = features.slice(0, 2).map((f, i) => makeShortChip(f, `핵심 0${i + 1}`));
   const baseSequence = [
-    { type: 'hero', label: sample?.kicker || (style === 'modern' ? 'FRESH LAUNCH' : 'EDITORIAL NOTE'), title: cleanTitle, emphasis: style === 'modern' ? '핵심 가치' : '의 새로운 기준', body: desc, chips: features.slice(0, 2).map(f => f.slice(0, 14)), imageUrl: heroImg },
-    { type: 'problem', label: 'PROBLEM', title: '이런 고민,\n해보셨나요?', body: `${cleanTitle}을(를) 선택하기 전에 가장 자주 확인하는 포인트를 정리했습니다.` },
-    { type: 'story', label: 'BRAND STORY', title: `${brandName || cleanTitle}이(가)\n지키는 기준`, body: desc, imageUrl: storyImg },
-    { type: 'summary', label: 'AT A GLANCE', title: '한눈에 보는 세 가지 이유', rows: features.slice(0, 3).map((f, i) => ({ key: `0${i + 1}`, value: f })) },
-    { type: 'point', label: 'POINT 01', title: features[0] || '첫 번째 핵심 특징', body: `${cleanTitle}만의 차별화된 기준입니다.`, imageUrl: pointImg },
-    { type: 'point', label: 'POINT 02', title: features[1] || '두 번째 핵심 특징', body: '일상에서 체감할 수 있는 사용성을 담았습니다.' },
-    { type: 'point', label: 'POINT 03', title: features[2] || '세 번째 핵심 특징', body: '꼼꼼한 마감과 구성으로 완성했습니다.' },
-    { type: 'detail', label: 'DETAIL', title: '가까이에서\n확인하는 디테일', body: '소재·구성·마감을 사진과 함께 확인하세요.', imageUrl: detailImg },
-    { type: 'scene', label: 'SCENE', title: '이런 순간에 함께하세요', body: '사용 환경에 맞춘 실제 활용 장면입니다.' },
-    { type: 'howto', label: 'HOW TO USE', title: '이렇게 이용하면 가장 좋습니다', rows: [{ key: 'STEP 01', value: '구성품과 상태를 확인합니다.' }, { key: 'STEP 02', value: '용도에 맞게 간편하게 사용합니다.' }] },
-    { type: 'faq', label: 'FAQ', title: '자주 묻는 질문', rows: faq.length ? faq.map(q => ({ key: q.q, value: q.a })) : [{ key: '배송 및 안내', value: '상세 조건은 주문/상담 페이지에서 확인해 주세요.' }] },
+    { type: 'hero', label: sample?.kicker || (style === 'modern' ? 'SIGNATURE PICK' : 'EDITORIAL NOTE'), title: cleanTitle, emphasis: style === 'modern' ? '다르게 완성했습니다' : '한 겹의 기준', body: desc, chips, imageUrl: heroImg },
+    { type: 'problem', label: 'PROBLEM', title: '고민하던 그 부분,\n제대로 해결됐나요?', body: '비슷해 보여도 결과는 디테일에서 갈립니다. 선택 전 꼭 확인해야 할 핵심만 짚어 드립니다.', rows: [{ key: 'CHECK 01', value: '눈에 띄는 차별점이 분명한가요?' }, { key: 'CHECK 02', value: '실제 사용·운영 과정이 간편한가요?' }] },
+    { type: 'story', label: 'BRAND STORY', title: `${brandName || cleanTitle},\n처음부터 다르게`, body: desc, imageUrl: storyImg },
+    { type: 'summary', label: 'AT A GLANCE', title: '선택받는 세 가지 이유', rows: features.slice(0, 3).map((f, i) => ({ key: `0${i + 1}`, value: f })) },
+    { type: 'point', label: 'POINT 01', title: features[0] || '첫 번째 핵심 특징', body: '경험하는 순간 차이가 바로 느껴집니다.', imageUrl: pointImg },
+    { type: 'point', label: 'POINT 02', title: features[1] || '두 번째 핵심 특징', body: '불필요한 과정은 덜고 핵심만 남겼습니다.' },
+    { type: 'point', label: 'POINT 03', title: features[2] || '세 번째 핵심 특징', body: '꼼꼼한 구성과 마감으로 완성했습니다.' },
+    { type: 'detail', label: 'DETAIL', title: '가까이 볼수록\n분명한 디테일', body: '원재료·소재·구성까지 한눈에 확인하세요.', imageUrl: detailImg },
+    { type: 'scene', label: 'SCENE', title: '매일의 순간이 달라집니다', body: '실제 공간과 상황에 자연스럽게 어우러집니다.' },
+    { type: 'howto', label: 'HOW TO USE', title: '시작은 이렇게 간단해요', rows: [{ key: 'STEP 01', value: '구성품과 기본 안내를 확인합니다.' }, { key: 'STEP 02', value: '용도에 맞게 바로 적용합니다.' }] },
+    { type: 'faq', label: 'FAQ', title: '자주 묻는 질문', rows: faq.length ? faq.map(q => ({ key: q.q, value: q.a })) : [{ key: '이용·도입 안내', value: '세부 조건은 하단 안내 버튼에서 바로 확인하실 수 있습니다.' }] },
     { type: 'spec', label: 'SPEC', title: '제품 정보', rows: specs.length ? specs : [{ key: '상품명', value: cleanTitle }, ...(priceText ? [{ key: '가격', value: priceText }] : [])] },
     { type: 'policy', label: 'NOTICE', title: '구매·이용 안내', body: '가격·약정·교환 조건은 승인된 최신 기준으로 안내합니다.' },
-    { type: 'cta', label: brandName || 'START NOW', title: `${cleanTitle},\n지금 시작해 보세요`, body: priceText ? `안내 가격: ${priceText}` : '자세한 조건과 혜택을 확인해 보세요.', ctaText: productFields.ctaText || '지금 확인하기', imageUrl: heroImg }
+    { type: 'cta', label: brandName || 'START NOW', title: `${cleanTitle},\n지금 바로 시작해 보세요`, body: priceText ? `안내 가격: ${priceText}` : '세부 조건과 혜택을 확인해 보세요.', ctaText: productFields.ctaText || '지금 확인하기', imageUrl: heroImg }
   ];
 
   // Expand or slice to match requested length (10, 20, 30) keeping hero first and cta last
@@ -547,7 +553,15 @@ export async function handleMarketingRequest({ req, res, method, subPath, urlObj
         }
         const sysPrompt = action === 'compare3'
           ? '선택한 상세페이지 스타일을 유지하면서 3가지 다른 설득 흐름(제품 중심, 문제 중심, 전환 중심)을 JSON으로 반환하세요: {"plans":[{"angle":"","hook":"","summary":"","orderedTitles":["..."],"cta":""}]}'
-          : `당신은 모바일 세로형 롱폼 상세페이지 기획자입니다. 스타일은 ${project.style}이며 총 ${project.settings?.lengthCount || project.nodes.length}장입니다. 근거 없는 가격/후기를 지어내지 마세요. JSON으로 반환: {"sections":[{"type":"hero|problem|story|summary|point|detail|scene|howto|faq|spec|policy|cta","label":"","title":"","emphasis":"","body":"","chips":["..."],"rows":[{"key":"","value":""}]}]}`;
+          : `당신은 대한민국 최상위 커머스 상세페이지 카피라이터이자 아트 디렉터입니다. 스타일은 "${project.style}"이고 총 ${project.settings?.lengthCount || project.nodes.length}장입니다.
+규칙:
+- "을(를)", "이(가)" 같은 기계식 조사 절대 금지. 자연스럽고 감각적인 한국어 구어체로 작성하세요.
+- title은 1~2줄(20자 내외)의 강렬한 후킹 문장, emphasis는 색/굵기로 강조할 핵심 2~6단어.
+- chips는 2~6자의 짧은 명사형 뱃지(예: "120겹", "필링 9종", "1:1 교육"). 절대 문장을 자르지 마세요.
+- 근거 없는 가격·후기·실적은 지어내지 마세요.
+- problem·summary·howto·faq·spec 섹션은 반드시 rows 배열(2~4개)을 채우세요.
+- 각 섹션에 영문 imagePrompt(글자/로고 없는 고급 상업 스튜디오 사진 설명)를 포함하세요.
+JSON 형식: {"sections":[{"type":"hero|problem|story|summary|point|detail|scene|howto|faq|spec|policy|cta","label":"영문 KICKER","title":"","emphasis":"","body":"","chips":["짧은칩"],"rows":[{"key":"","value":""}],"imagePrompt":"clean studio commercial photography prompt, no text, no logo"}]}`;
         const llm = await generateStructuredJson({
           provider: 'auto',
           systemPrompt: sysPrompt,
@@ -571,6 +585,7 @@ export async function handleMarketingRequest({ req, res, method, subPath, urlObj
               chips: Array.isArray(s.chips) ? s.chips : [],
               rows: Array.isArray(s.rows) ? s.rows : [],
               imageUrl: project.productFields?.images?.[0] && idx === 0 ? project.productFields.images[0] : '',
+              imagePrompt: s.imagePrompt || '',
               videoUrl: '',
               ctaText: s.ctaText || project.productFields?.ctaText || '지금 확인하기'
             },
@@ -589,7 +604,7 @@ export async function handleMarketingRequest({ req, res, method, subPath, urlObj
         }
         const targetId = job.targetIds[0] || project.nodes[0]?.nodeId;
         const node = project.nodes.find(n => n.nodeId === targetId);
-        const prompt = body.prompt || `Commercial studio product photography background for "${project.title}", style ${project.style || 'modern'}, clean composition, no text, no watermark, no invented logos.`;
+        const prompt = body.prompt || node?.payload?.imagePrompt || `Clean high-end commercial studio product photography for "${project.title}", editorial lighting, soft natural shadows, shallow depth of field, minimalist background, NO text, NO typography, NO watermark, NO logos, NO banners.`;
         const img = await generateLiveImage({
           provider: body.provider || (hasOpenAi ? 'OpenAI' : 'Google'),
           prompt,
