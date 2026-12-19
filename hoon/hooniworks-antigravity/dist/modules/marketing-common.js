@@ -278,15 +278,15 @@ const hwAdminKeys = {
       const detected = Array.isArray(m.detectedModels) ? m.detectedModels : [];
       const presets = provider === 'OpenAI'
         ? {
-            textModel: ['gpt-4.1-mini', 'gpt-4.1', 'gpt-4o', 'gpt-4o-mini', 'o4-mini', 'gpt-5', ...detected],
-            imageModel: ['gpt-image-1.5', 'gpt-image-1', 'gpt-image-1-mini', ...detected.filter(d => /image/i.test(d))],
-            voiceModel: ['gpt-4o-mini-tts', 'tts-1-hd', 'tts-1', ...detected.filter(d => /tts/i.test(d))]
+            textModel: ['gpt-6.2-sol', 'gpt-6.3-astra', 'gpt-6.1-terra', 'gpt-6-luna', 'gpt-4.1-mini', 'gpt-4.1', 'gpt-4o', ...detected],
+            imageModel: ['gpt-image-2.6-sunburst', 'gpt-image-2.6-flare', 'gpt-image-2.5-sunburst', 'gpt-image-1.5', ...detected.filter(d => /image/i.test(d))],
+            voiceModel: ['gpt-live-1.2', 'gpt-4o-mini-tts', 'tts-1-hd', 'tts-1', ...detected.filter(d => /tts|live|audio/i.test(d))]
           }
         : {
-            textModel: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-3-flash-preview', ...detected.filter(d => /gemini/i.test(d))],
-            imageModel: ['imagen-4.0-generate-001', 'imagen-4.0-ultra-generate-001', 'gemini-2.5-flash-image', ...detected.filter(d => /imagen|image/i.test(d))],
-            videoModel: ['gemini-omni-1.2-flash', 'veo-2.0-generate-001', 'veo-3.0-generate-001', ...detected.filter(d => /veo|omni/i.test(d))],
-            voiceModel: ['gemini-2.5-flash', 'gemini-2.5-pro', ...detected.filter(d => /gemini/i.test(d))]
+            textModel: ['gemini-4-hydrogen', 'gemini-4-neon', 'gemini-4-carbon', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', ...detected.filter(d => /gemini/i.test(d))],
+            imageModel: ['imagen-4.0-generate-001', 'nano-banana-3', 'nano-banana-pro', 'gemini-2.5-flash-image', ...detected.filter(d => /imagen|image|banana/i.test(d))],
+            videoModel: ['gemini-omni-1.2-flash', 'veo-3.1', 'veo-3.1-fast', 'veo-2.0-generate-001', ...detected.filter(d => /veo|omni/i.test(d))],
+            voiceModel: ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-transcribe-1', ...detected.filter(d => /gemini/i.test(d))]
           };
       const roleLabels = provider === 'OpenAI'
         ? [['textModel', '텍스트·기획'], ['imageModel', '이미지 생성'], ['voiceModel', '음성(TTS)']]
